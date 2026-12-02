@@ -562,7 +562,7 @@ func (g Git) newer(ctx context.Context, top, head, up, path string) (int, Commit
 	}
 	var c Commit
 	if p := strings.Split(lines[0], "\x00"); len(p) == 4 {
-		c.Short, c.Subject, c.Author = p[0], p[1], p[2]
+		c.Short, c.Subject, c.Author = p[0], printable(p[1]), printable(p[2])
 		if sec, err := strconv.ParseInt(p[3], 10, 64); err == nil {
 			c.When = time.Unix(sec, 0)
 		}

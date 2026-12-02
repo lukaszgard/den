@@ -169,3 +169,15 @@ type LoginCommander interface {
 type GitTracked interface {
 	GitFile() (path string, spec config.SecretGitSpec)
 }
+
+// GitVersioned is implemented by GitTracked items that can be read as
+// another git branch has the file: blob is that version's content, read
+// from git with nothing checked out. ProbeBlob is Probe of it, ReadBlob is
+// Read, and KeysAdded names the keys blob would send sops to that base does
+// not (base is nil when the base branch lacks the file): whoever pushed the
+// branch chose them, so the pane asks before decrypting.
+type GitVersioned interface {
+	ProbeBlob(blob []byte) Status
+	ReadBlob(ctx context.Context, blob []byte) ([]Field, error)
+	KeysAdded(base, blob []byte) []string
+}

@@ -253,7 +253,7 @@ func TestValueTagFitsTheRow(t *testing.T) {
 	}
 
 	m = search(t, openItem(t, autoItem(false)), "hunter")
-	val, tag := m.valueCell(0, m.fields[0], 12)
+	val, tag := m.valueCell(0, 0, 12)
 	if got := ansi.Strip(val + tag); got != mask+"   …" {
 		t.Errorf("narrow cell = %q, want the mask and a cut tag", got)
 	}

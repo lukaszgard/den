@@ -26,6 +26,14 @@ type GitChecker interface {
 	Check(ctx context.Context, repo string, files []gitfile.File) []gitfile.FileState
 	Fetch(ctx context.Context, st gitfile.FileState) error
 	FastForward(ctx context.Context, st gitfile.FileState) (gitfile.Moved, error)
+
+	// Reading the file as another branch has it (branches.go). All but
+	// FetchAll are offline, and none checks anything out.
+	BaseRef(ctx context.Context, repo, remote, gitBranch, upstream string) (string, error)
+	Branches(ctx context.Context, repo, path, remote, base string) (gitfile.Branch, []gitfile.Branch, error)
+	FetchAll(ctx context.Context, repo, remote string) error
+	ReadBlob(ctx context.Context, repo, oid string) ([]byte, error)
+	LastChange(ctx context.Context, repo, base, oid, path string) (gitfile.Commit, int, error)
 }
 
 // gitRequest is one pass of the git check: always over every secret in git,
@@ -41,10 +49,23 @@ var localCheck = gitRequest{item: -1}
 // gitQuestion is a question about git on screen, in place of the details
 // box (or under the location of an open file).
 type gitQuestion struct {
-	edit bool // e on an outdated file; otherwise the fast-forward
+	kind askKind
 	item int
 	st   gitfile.FileState
+	// askKeys: the branch to read, the keys it names that the base does
+	// not, and whether to open the file once it is read.
+	view branchView
+	keys []string
+	open bool
 }
+
+type askKind int
+
+const (
+	askUpdate askKind = iota // u: fast-forward?
+	askEdit                  // e on an outdated file
+	askKeys                  // a branch's file sends sops to keys the base's does not
+)
 
 type (
 	// gitCheckedMsg is the outcome of one pass of recheckGit.
@@ -264,6 +285,13 @@ func (m Model) gitKey(update bool) (Model, tea.Cmd) {
 	if !ok || !m.gitActions(i) {
 		return m, nil
 	}
+	if v, viewing := m.views[i]; viewing {
+		if update {
+			return m, flash(m.items[i].Name()+" shows "+v.short+": u updates the working copy, so press b to go back to it first", true)
+		}
+		// The branch on screen is not the upstream f fetches: fetch them all.
+		return m.fetchAll(i, v.source, false)
+	}
 	repo := m.gitRepo(i)
 	name := filepath.Base(repo)
 	if st, ok := m.gitStates[i]; ok && st.Name != "" {
@@ -279,11 +307,13 @@ func (m Model) answerGit(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	m.ask = nil
 	k := msg.String()
 	switch {
-	case q.edit && k == "e":
+	case q.kind == askKeys:
+		return m.answerKeys(q, k == "y" || k == "Y")
+	case q.kind == askEdit && k == "e":
 		return m, m.editCmd()
-	case q.edit && k == "u":
+	case q.kind == askEdit && k == "u":
 		return m.gitKey(true)
-	case q.edit:
+	case q.kind == askEdit:
 		return m, nil
 	case k == "y" || k == "Y":
 		gen, c, repo := m.gen, m.git, m.gitRepo(q.item)
@@ -323,8 +353,11 @@ func (m Model) gitUpdated(msg gitUpdatedMsg) (Model, tea.Cmd) {
 // which editing would turn into a conflict an encrypted file cannot merge.
 func (m Model) edit() (Model, tea.Cmd) {
 	if i, ok := m.selectedIndex(); ok {
+		if v, viewing := m.views[i]; viewing {
+			return m, flash(m.items[i].Name()+" shows "+v.short+": e edits the working copy, so press b to go back to it first", true)
+		}
 		if st := m.gitStates[i]; st.State == gitfile.Outdated {
-			m.ask = &gitQuestion{edit: true, item: i, st: st}
+			m.ask = &gitQuestion{kind: askEdit, item: i, st: st}
 			return m, nil
 		}
 	}
@@ -398,6 +431,9 @@ func (m Model) gitDetails(i int, now time.Time) []secrets.Detail {
 		where += " · fetched " + ago(st.FetchedAt, now)
 	}
 	rows := []secrets.Detail{{Label: "Git", Value: where}}
+	if v, viewing := m.views[i]; viewing {
+		rows = append(rows, secrets.Detail{Label: "Viewing", Value: v.summary(now)})
+	}
 	switch st.State {
 	case gitfile.Outdated, gitfile.Diverged:
 		v := plural(st.Behind, "newer commit", "newer commits")
@@ -420,11 +456,14 @@ func (m Model) gitDetails(i int, now time.Time) []secrets.Detail {
 	return rows
 }
 
-// gitBanner is the line under an open file's location: what git says of the
-// file whose values are on screen. "" when there is nothing to say.
-func (m Model) gitBanner(i int, width int) string {
+// gitBanner is the lines under an open file's location: what git says of
+// the file whose values are on screen. None when there is nothing to say.
+func (m Model) gitBanner(i int, width int) []string {
 	if m.gitRepo(i) == "" {
-		return ""
+		return nil
+	}
+	if v, viewing := m.views[i]; viewing {
+		return m.viewBanner(v, width)
 	}
 	st := m.gitStates[i]
 	text, color := "", colorAccent
@@ -443,20 +482,24 @@ func (m Model) gitBanner(i int, width int) string {
 		text, color = "! git check failed: "+st.Err, colorErr
 		keys = []components.HelpKey{hintKey("f", "retry")}
 	default:
-		return ""
+		return nil
 	}
 	line := lipgloss.NewStyle().Foreground(color).Render(text)
 	if len(keys) > 0 {
 		line += "   " + components.Hints(keys...)
 	}
-	return "  " + ansi.Truncate(line, max(width-4, 1), "…")
+	return []string{"  " + ansi.Truncate(line, max(width-4, 1), "…")}
 }
 
 // askText is the question about git on screen.
 func (m Model) askText() string {
 	q := m.ask
-	if q.edit {
+	switch q.kind {
+	case askEdit:
 		return q.st.Upstream + " has a newer version of this file. Editing the old one makes a change git cannot merge."
+	case askKeys:
+		return fmt.Sprintf("On %s, %s names keys %s does not: %s. sops would use your credentials with them to decrypt it. Decrypt anyway?",
+			q.view.short, m.items[q.item].Name(), q.view.baseName(), strings.Join(q.keys, "; "))
 	}
 	return fmt.Sprintf("Fast-forward %s (%s) by %s? This updates the whole branch, not only this file.",
 		q.st.Name, q.st.Branch, plural(q.st.BranchBehind, "commit", "commits"))
@@ -464,8 +507,11 @@ func (m Model) askText() string {
 
 // askKeys are the keys that answer the question, for the hint line.
 func (m Model) askKeys() []components.HelpKey {
-	if m.ask.edit {
+	switch m.ask.kind {
+	case askEdit:
 		return []components.HelpKey{hintKey("u", "update first"), hintKey("e", "edit anyway"), hintKey("esc", "cancel")}
+	case askKeys:
+		return []components.HelpKey{hintKey("y", "decrypt"), hintKey("n", "cancel")}
 	}
 	return []components.HelpKey{hintKey("y", "update"), hintKey("n", "cancel")}
 }

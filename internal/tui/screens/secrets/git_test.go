@@ -26,6 +26,10 @@ type gitItem struct {
 	spec  config.SecretGitSpec
 	reads *int
 	edits *int
+	// Another branch's version: decrypts counts ReadBlob, keys is what
+	// KeysAdded says of each version, by its content.
+	decrypts *int
+	keys     map[string][]string
 }
 
 func (g gitItem) GitFile() (string, config.SecretGitSpec) { return g.path, g.spec }
@@ -33,13 +37,25 @@ func (g gitItem) Read(context.Context) ([]secrets.Field, error) {
 	*g.reads++
 	return g.fields, nil
 }
-func (g gitItem) EditCmd() *exec.Cmd           { *g.edits++; return exec.Command("true") }
-func (gitItem) EditResult(error) (bool, error) { return true, nil }
-func (g gitItem) Location() string             { return g.path }
-func (g gitItem) Details() []secrets.Detail    { return []secrets.Detail{{Label: "File", Value: g.path}} }
+func (g gitItem) ProbeBlob(blob []byte) secrets.Status {
+	if strings.Contains(string(blob), "someone-else") {
+		return secrets.Status{Reason: "no age key for age1someone…else"}
+	}
+	return secrets.Status{Ready: true}
+}
+func (g gitItem) ReadBlob(_ context.Context, blob []byte) ([]secrets.Field, error) {
+	*g.decrypts++
+	return secrets.FlattenJSON(blob)
+}
+func (g gitItem) KeysAdded(_, blob []byte) []string { return g.keys[string(blob)] }
+func (g gitItem) EditCmd() *exec.Cmd                { *g.edits++; return exec.Command("true") }
+func (gitItem) EditResult(error) (bool, error)      { return true, nil }
+func (g gitItem) Location() string                  { return g.path }
+func (g gitItem) Details() []secrets.Detail         { return []secrets.Detail{{Label: "File", Value: g.path}} }
 func newGitItem(name, path string) gitItem {
 	return gitItem{fakeItem: fakeItem{name: name, status: secrets.Status{Ready: true},
-		fields: []secrets.Field{{Key: "password", Value: "hunter2"}}}, path: path, reads: new(int), edits: new(int)}
+		fields: []secrets.Field{{Key: "password", Value: "hunter2"}}}, path: path, reads: new(int), edits: new(int),
+		decrypts: new(int), keys: map[string][]string{}}
 }
 
 // fakeGit stands for git: what Check says of each file before and after its
@@ -55,11 +71,73 @@ type fakeGit struct {
 	fetches []string // repositories fetched, in order
 	checks  int
 	ffs     int
+
+	// The remote's branches as the clone has them, then once FetchAll ran
+	// (when set); the base BaseRef names; blobs by object id.
+	branches    []gitfile.Branch
+	afterAll    []gitfile.Branch
+	base        string
+	blobs       map[string][]byte
+	fetchAllErr error
+	allFetched  bool
+	fetchAlls   int
+	blobReads   int
 }
 
 func newFakeGit() *fakeGit {
 	return &fakeGit{repos: map[string]string{}, before: map[string]gitfile.FileState{},
-		after: map[string]gitfile.FileState{}, fetched: map[string]bool{}}
+		after: map[string]gitfile.FileState{}, fetched: map[string]bool{}, blobs: map[string][]byte{},
+		base: "refs/remotes/origin/main"}
+}
+
+func (f *fakeGit) BaseRef(context.Context, string, string, string, string) (string, error) {
+	return f.base, nil
+}
+
+func (f *fakeGit) Branches(_ context.Context, _, _, _, base string) (gitfile.Branch, []gitfile.Branch, error) {
+	list := f.branches
+	if f.allFetched && f.afterAll != nil {
+		list = f.afterAll
+	}
+	var b gitfile.Branch
+	for _, br := range list {
+		if br.Ref == base {
+			b = br
+		}
+	}
+	out := make([]gitfile.Branch, len(list))
+	for i, br := range list {
+		br.Changed = br.Blob != b.Blob
+		out[i] = br
+	}
+	return b, out, nil
+}
+
+func (f *fakeGit) FetchAll(context.Context, string, string) error {
+	f.fetchAlls++
+	if f.fetchAllErr != nil {
+		return f.fetchAllErr
+	}
+	f.allFetched = true
+	return nil
+}
+
+func (f *fakeGit) ReadBlob(_ context.Context, _, oid string) ([]byte, error) {
+	f.blobReads++
+	b, ok := f.blobs[oid]
+	if !ok {
+		return nil, errors.New("git cat-file: no such object " + oid)
+	}
+	return b, nil
+}
+
+func (f *fakeGit) LastChange(_ context.Context, _, _, oid, _ string) (gitfile.Commit, int, error) {
+	for _, b := range append(f.branches, f.afterAll...) {
+		if b.OID == oid && b.Subject != "" {
+			return gitfile.Commit{Short: oid, Subject: b.Subject, Author: b.Author, When: b.When}, 1, nil
+		}
+	}
+	return gitfile.Commit{}, 0, nil
 }
 
 func (f *fakeGit) Repo(file string) string { return f.repos[file] }

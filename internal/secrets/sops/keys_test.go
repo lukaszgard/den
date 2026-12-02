@@ -368,3 +368,63 @@ func mustLookPath(t *testing.T, name string) string {
 	t.Fatalf("%s is not on PATH", name)
 	return ""
 }
+
+// Another branch's version is parsed from memory, in the format the file's
+// own name picks, exactly as the file on disk would be.
+func TestParseMasterKeysMatchesTheFile(t *testing.T) {
+	r := "age1dy0tdp5dj0wpdlvfy4xsnu7ucwqa2j769sn4md7k5zyq5mcj7c8s2f63w8"
+	for name, doc := range map[string]string{"app.enc.yaml": yamlDoc, "app.json": jsonDoc, "app.env": envDoc, "app.ini": iniDoc, "groups.yaml": keyGroupsDoc, "garbage.yaml": "- [unclosed"} {
+		body := strings.ReplaceAll(doc, "{R}", r)
+		k1, f1, ok1 := readMasterKeys(writeDoc(t, name, doc, r))
+		k2, f2, ok2 := parseMasterKeys("/elsewhere/"+name, []byte(body))
+		if !reflect.DeepEqual(k1, k2) || f1 != f2 || ok1 != ok2 {
+			t.Errorf("%s: file %+v %v %v, bytes %+v %v %v", name, k1, f1, ok1, k2, f2, ok2)
+		}
+	}
+}
+
+const remoteDoc = `a: ENC[x]
+sops:
+    kms:
+        - arn: arn:aws:kms:eu-central-1:111122223333:key/abc
+          role: arn:aws:iam::111122223333:role/sops
+          aws_profile: kms-owner
+    hc_vault:
+        - vault_address: https://vault.acme.com:8200
+          engine_path: transit
+          key_name: payments
+    azure_kv:
+        - vault_url: https://acme.vault.azure.net
+          name: sops-key
+          version: abc
+    gcp_kms:
+        - resource_id: projects/acme/locations/global/keyRings/sops/cryptoKeys/sops-key
+`
+
+func TestRemoteKeysNameWhereSopsAsks(t *testing.T) {
+	keys, found, ok := parseMasterKeys("x.enc.yaml", []byte(remoteDoc))
+	if !ok || !found {
+		t.Fatal("not parsed")
+	}
+	want := []string{
+		"AWS KMS key arn:aws:kms:eu-central-1:111122223333:key/abc, assuming role arn:aws:iam::111122223333:role/sops, with AWS profile kms-owner",
+		"Azure Key Vault key sops-key at https://acme.vault.azure.net",
+		"GCP KMS key projects/acme/locations/global/keyRings/sops/cryptoKeys/sops-key",
+		"Vault key transit/payments at https://vault.acme.com:8200",
+	}
+	if got := keys.remoteKeys(); !reflect.DeepEqual(got, want) {
+		t.Errorf("remoteKeys =\n%q\nwant\n%q", got, want)
+	}
+	if !reflect.DeepEqual(keys.Other, []string{"azure_kv", "gcp_kms", "hc_vault"}) {
+		t.Errorf("the backends den cannot check are still listed: %v", keys.Other)
+	}
+
+	// The flat formats spell the same fields.
+	env := "A=ENC[x]\nsops_hc_vault__list_0__map_vault_address=https://vault.acme.com:8200\n" +
+		"sops_hc_vault__list_0__map_engine_path=transit\nsops_hc_vault__list_0__map_key_name=payments\n" +
+		"sops_kms__list_0__map_arn=arn:aws:kms:eu-central-1:1:key/k\nsops_kms__list_0__map_role=arn:aws:iam::1:role/r\n"
+	keys, _, _ = parseMasterKeys("x.env", []byte(env))
+	if got := keys.remoteKeys(); !reflect.DeepEqual(got, []string{"AWS KMS key arn:aws:kms:eu-central-1:1:key/k, assuming role arn:aws:iam::1:role/r", "Vault key transit/payments at https://vault.acme.com:8200"}) {
+		t.Errorf("dotenv remoteKeys = %q", got)
+	}
+}

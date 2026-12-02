@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,9 +26,15 @@ type masterKeys struct {
 	KMS []kmsKey
 	// Other lists backends den cannot check (gcp_kms, azure_kv, hc_vault).
 	Other []string
+	// Remote names each key of those backends by where sops asks for it: a
+	// Vault address, an Azure vault, a GCP key. Comparing it is how den
+	// notices a file that sends sops somewhere new (remoteKeys).
+	Remote []string
 }
 
-type kmsKey struct{ ARN, Profile string }
+// kmsKey is an AWS KMS key, the role sops assumes to use it and the AWS
+// profile it reads credentials from.
+type kmsKey struct{ ARN, Profile, Role string }
 
 func (k masterKeys) empty() bool {
 	return len(k.Age) == 0 && len(k.PGP) == 0 && len(k.KMS) == 0 && len(k.Other) == 0
@@ -42,7 +49,13 @@ func readMasterKeys(path string) (keys masterKeys, found, ok bool) {
 	if err != nil {
 		return masterKeys{}, false, false
 	}
-	switch strings.ToLower(filepath.Ext(path)) {
+	return parseMasterKeys(path, data)
+}
+
+// parseMasterKeys is readMasterKeys of data, a version of the file name
+// (another branch's, read from git), in the format name's extension picks.
+func parseMasterKeys(name string, data []byte) (keys masterKeys, found, ok bool) {
+	switch strings.ToLower(filepath.Ext(name)) {
 	case ".yaml", ".yml":
 		var doc map[string]any
 		if yaml.Unmarshal(data, &doc) != nil {
@@ -79,8 +92,9 @@ func fromTree(section any) (masterKeys, bool, bool) {
 		}
 	}
 	for _, g := range groups {
-		for backend, list := range g {
-			entries, isList := list.([]any)
+		// In one order, so a question listing new keys reads the same each time.
+		for _, backend := range slices.Sorted(maps.Keys(g)) {
+			entries, isList := g[backend].([]any)
 			if !isList {
 				continue
 			}
@@ -109,13 +123,55 @@ func (k *masterKeys) add(backend string, field func(string) string) {
 		}
 	case "kms":
 		if arn := field("arn"); arn != "" {
-			k.KMS = append(k.KMS, kmsKey{ARN: arn, Profile: field("aws_profile")})
+			k.KMS = append(k.KMS, kmsKey{ARN: arn, Profile: field("aws_profile"), Role: field("role")})
 		}
 	case "gcp_kms", "azure_kv", "hc_vault":
 		if !slices.Contains(k.Other, backend) {
 			k.Other = append(k.Other, backend)
 		}
+		if id := remoteKey(backend, field); id != "" {
+			k.Remote = append(k.Remote, id)
+		}
 	}
+}
+
+// remoteKey names a key of a cloud backend other than AWS by where sops
+// sends the decrypt request, or "" when the entry names no key.
+func remoteKey(backend string, field func(string) string) string {
+	switch backend {
+	case "hc_vault":
+		if addr := field("vault_address"); addr != "" {
+			return "Vault key " + field("engine_path") + "/" + field("key_name") + " at " + addr
+		}
+	case "azure_kv":
+		if url := field("vault_url"); url != "" {
+			return "Azure Key Vault key " + field("name") + " at " + url
+		}
+	case "gcp_kms":
+		if id := field("resource_id"); id != "" {
+			return "GCP KMS key " + id
+		}
+	}
+	return ""
+}
+
+// remoteKeys names each key whose decrypt leaves this machine with the
+// person's credentials: AWS KMS (with the role and profile used) and the
+// backends of Remote. age and PGP keys decrypt locally, so a new one sends
+// nothing anywhere.
+func (k masterKeys) remoteKeys() []string {
+	var out []string
+	for _, key := range k.KMS {
+		s := "AWS KMS key " + key.ARN
+		if key.Role != "" {
+			s += ", assuming role " + key.Role
+		}
+		if key.Profile != "" {
+			s += ", with AWS profile " + key.Profile
+		}
+		out = append(out, s)
+	}
+	return append(out, k.Remote...)
 }
 
 // flatKey is how dotenv and INI files spell the metadata tree:

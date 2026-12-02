@@ -325,7 +325,7 @@ func (p secretsAdapter) click(id string) tea.Cmd               { *p.m = p.m.Clic
 func (secretsAdapter) help() []helpEntry {
 	return []helpEntry{{"tab", "switch panel"}, {"↑↓", "navigate"}, {"enter", "view"}, {"/", "filter"},
 		{"r", "reveal"}, {"a", "reveal all"}, {"t", "tree"}, {"y", "copy"}, {"e", "edit"}, {"f", "fetch"}, {"u", "update"},
-		{"l", "lock"}, {"L", "login"}, {"esc", "close"}, {"q", "quit"}}
+		{"b", "branch"}, {"l", "lock"}, {"L", "login"}, {"esc", "close"}, {"q", "quit"}}
 }
 
 // An SSO login, logout or expiry changes which secrets can be read.

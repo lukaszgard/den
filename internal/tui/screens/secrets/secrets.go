@@ -56,6 +56,11 @@ type (
 		item   int // index into Model.items
 		fields []secrets.Field
 		err    error
+		// A read of another git branch's version: marks says what it
+		// changed, field by field, and a failure says nothing of the file
+		// in the working copy.
+		marks  []secrets.Mark
+		branch bool
 	}
 	editedMsg struct {
 		name string
@@ -162,6 +167,20 @@ type Model struct {
 	gitBusy    bool
 	gitNext    *gitRequest
 	ask        *gitQuestion // a question about git on screen
+
+	// Reading a secret as another git branch has it (branches.go). views is
+	// the branch each item is shown as; it is not secret, so it outlives
+	// Hide, but not the pane. marks says what the open view's branch
+	// changed (nil for the working copy), with the base's value of each
+	// changed key, and changesOnly (d) hides the rest. focus counts Hide's
+	// calls: a branch result started before the
+	// pane lost focus is dropped, so nothing is decrypted off screen.
+	views       map[int]branchView
+	pick        branchPicker
+	marks       []secrets.Mark
+	changesOnly bool
+	focus       uint64
+	fetchingAll bool // a FetchAll runs
 }
 
 // panes numbers the panes built, for Model.gen.
@@ -169,7 +188,8 @@ var panes atomic.Uint64
 
 // New creates the pane and probes every item once.
 func New(items []secrets.Item, width, height int) Model {
-	m := Model{items: items, width: width, height: height, readFailed: map[int]bool{}, pwInput: newPasswordInput(), gen: panes.Add(1)}
+	m := Model{items: items, width: width, height: height, readFailed: map[int]bool{}, pwInput: newPasswordInput(), gen: panes.Add(1),
+		views: map[int]branchView{}}
 	m.statuses = probeAll(items)
 	return m
 }
@@ -263,6 +283,15 @@ func (m Model) Shortcuts() []components.ShortcutGroup {
 		{Title: "Git", Note: "For a file in a git working copy.", Keys: []components.Shortcut{
 			{Keys: "f", Text: "Fetch its upstream and check again"},
 			{Keys: "u", Text: "Update: fetch, then fast-forward (asks)"},
+			{Keys: "b", Text: "Read it as another branch has it"},
+		}},
+		{Title: "Branches", Note: "In the branch picker (b); nothing is checked out.", Keys: []components.Shortcut{
+			{Keys: "enter", Text: "Read the file on that branch, or the working copy"},
+			{Keys: "s", Text: "Every branch, or only those that change the file"},
+			{Keys: "f", Text: "Fetch every branch of the remote"},
+			{Keys: "/", Text: "Filter branches by name, author or subject"},
+			{Keys: "esc", Text: "Back"},
+			{Keys: "d", Text: "In a branch's file: only the keys it changed"},
 		}},
 	}
 }
@@ -270,7 +299,7 @@ func (m Model) Shortcuts() []components.ShortcutGroup {
 // Busy reports whether esc belongs to the pane (clearing a filter or closing
 // an open item) rather than moving focus back to the menu.
 func (m Model) Busy() bool {
-	return m.open || m.typing || m.itemQuery != "" || m.ask != nil
+	return m.open || m.typing || m.itemQuery != "" || m.ask != nil || m.pick.on
 }
 
 // Hide closes the open item and drops its decrypted fields. The app calls it
@@ -278,6 +307,8 @@ func (m Model) Busy() bool {
 func (m Model) Hide() Model {
 	m.typing = false
 	m.ask = nil
+	m.pick = branchPicker{}
+	m.focus++
 	if m.prompting {
 		m.prompting = false
 		m.pwInput.Reset()
@@ -292,6 +323,8 @@ func (m Model) Hide() Model {
 	m.loading = false
 	m.readErr = ""
 	m.fields = nil
+	m.marks = nil
+	m.changesOnly = false
 	m.fieldCur = 0
 	m.fieldQuery = ""
 	m.revealed = false
@@ -368,6 +401,9 @@ func (m Model) visibleItems() []int {
 func (m Model) visibleFields() []int {
 	var out []int
 	for i, f := range m.fields {
+		if m.changesOnly && i < len(m.marks) && m.marks[i].Change == secrets.Same {
+			continue
+		}
 		if components.ContainsFold(f.Key, m.fieldQuery) || components.ContainsFold(f.Value, m.fieldQuery) {
 			out = append(out, i)
 		}
@@ -438,8 +474,9 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 		badPassword := errors.Is(msg.err, secrets.ErrBadPassword)
 		// Record the outcome even when the user has moved on: it is still
 		// true of the file. A mistyped password says nothing about the
-		// secret, so it does not count as a failure.
-		if !badPassword {
+		// secret, so it does not count as a failure, and neither does
+		// another branch's version.
+		if !badPassword && !msg.branch {
 			m.readFailed[msg.item] = msg.err != nil
 		}
 		if !m.open || msg.seq != m.seq {
@@ -455,7 +492,7 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 			m.readErr = msg.err.Error()
 			return m, nil
 		}
-		m.fields = msg.fields
+		m.fields, m.marks = msg.fields, msg.marks
 		if m.fieldCur >= len(m.visibleFields()) {
 			m.fieldCur = 0
 		}
@@ -536,6 +573,12 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 	case gitUpdatedMsg:
 		return m.gitUpdated(msg)
 
+	case branchesMsg:
+		return m.branchesListed(msg)
+
+	case branchReadyMsg:
+		return m.branchReady(msg)
+
 	case msgs.TickMsg:
 		// The app sends ticks only while the pane is on screen. The git
 		// check runs once then, offline: den never fetches on a timer.
@@ -604,6 +647,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.ask != nil {
 		return m.answerGit(msg)
 	}
+	if m.pick.on && msg.String() != "/" {
+		return m.handlePickKey(msg)
+	}
 	switch msg.String() {
 	case "/":
 		m.typing = true
@@ -641,6 +687,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.gitKey(false)
 	case "u":
 		return m.gitKey(true)
+	case "b":
+		return m.openPicker()
 	}
 	return m, nil
 }
@@ -654,6 +702,10 @@ func (m Model) Click(id string) Model {
 		return m
 	}
 	switch {
+	case m.pick.on:
+		if i, ok := components.ZoneIndex(id, "branch"); ok && i < len(m.visibleBranches()) {
+			m.pick.cur = i
+		}
 	case m.listing():
 		if i, ok := components.ZoneIndex(id, "entry"); ok && i < len(m.visibleEntries()) {
 			m.entryCur = i
@@ -674,6 +726,8 @@ func (m Model) Click(id string) Model {
 // screen, which the search box edits.
 func (m *Model) searchTarget() (query *string, cursor *int, count int) {
 	switch {
+	case m.pick.on:
+		return &m.pick.query, &m.pick.cur, len(m.visibleBranches())
 	case m.listing():
 		return &m.entryQuery, &m.entryCur, len(m.visibleEntries())
 	case m.open:
@@ -695,6 +749,8 @@ func (m Model) handleSearchKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		// Keep the filter: the actions then work on the rows it left.
 		m.typing = false
 		switch {
+		case m.pick.on:
+			return m.pickRow()
 		case m.listing():
 			return m.openEntry()
 		case !m.open:
@@ -733,13 +789,18 @@ func (m Model) openSelected() (Model, tea.Cmd) {
 		return m, nil
 	}
 	it := m.items[i]
-	m.statuses[i] = it.Probe()
-	if st := m.statuses[i]; !st.Ready {
-		return m, flash(it.Name()+": "+st.Reason, true)
+	// Another branch's version is probed as it is read: the working copy's
+	// keys say nothing of it.
+	if _, viewing := m.views[i]; !viewing {
+		m.statuses[i] = it.Probe()
+		if st := m.statuses[i]; !st.Ready {
+			return m, flash(it.Name()+": "+st.Reason, true)
+		}
 	}
 	m.open = true
 	m.fieldCur = 0
 	m.fieldQuery = ""
+	m.changesOnly = false
 	m.revealAll = it.AutoReveal()
 	m.tree = false
 	if v, ok := it.(secrets.Viewer); ok {
@@ -986,6 +1047,16 @@ func (m Model) handleOpenKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.gitKey(false)
 	case "u":
 		return m.gitKey(true)
+	case "b":
+		if !m.browsing {
+			return m.openPicker()
+		}
+	case "d":
+		// Only another branch's version has changes to show.
+		if m.marks != nil {
+			m.changesOnly = !m.changesOnly
+			m.fieldCur, m.revealed = 0, false
+		}
 	}
 	return m, nil
 }
@@ -998,12 +1069,16 @@ func (m Model) startRead() Model {
 	m.loading = true
 	m.readErr = ""
 	m.fields = nil
+	m.marks = nil
 	m.revealed = false
 	return m
 }
 
 func (m Model) readCmd(i int) tea.Cmd {
 	seq, it := m.seq, m.items[i]
+	if v, viewing := m.views[i]; viewing {
+		return m.branchReadCmd(i, v)
+	}
 	return func() tea.Msg {
 		fields, err := it.Read(context.Background())
 		return readMsg{seq: seq, item: i, fields: fields, err: err}
@@ -1059,6 +1134,9 @@ func flash(text string, warn bool) tea.Cmd {
 // ── View ──────────────────────────────────────────────────────────────────────
 
 func (m Model) View(width, height int, focused bool) string {
+	if m.pick.on {
+		return m.renderPicker(width, height, focused)
+	}
 	if m.open {
 		return m.renderOpen(width, height, focused)
 	}
@@ -1066,7 +1144,7 @@ func (m Model) View(width, height int, focused bool) string {
 	box := m.renderBox(width, boxHeight)
 	hint := []components.HelpKey{hintKey("↑↓", "navigate"), hintKey("enter", "view"), hintKey("/", "filter"), hintKey("e", "edit")}
 	if i, ok := m.selectedIndex(); ok && m.gitActions(i) {
-		hint = append(hint, hintKey("f", "fetch"), hintKey("u", "update"))
+		hint = append(hint, hintKey("f", "fetch"), hintKey("u", "update"), hintKey("b", "branch"))
 	}
 	hint = append(hint, hintKey("L", "login"), hintKey("R", "reload"), hintKey("h", "help"))
 	if m.ask != nil {
@@ -1120,6 +1198,9 @@ func (m Model) renderList(width, height int, focused bool) string {
 		line := fmt.Sprintf("  %s %-*s  %s", dot, maxName, name, label)
 		// Readiness and freshness are apart: a file can be readable and outdated.
 		if badge := m.gitBadge(i); badge != "" {
+			line += "   " + badge
+		}
+		if badge := m.viewBadge(i); badge != "" {
 			line += "   " + badge
 		}
 		if focused && row == m.cursor {
@@ -1213,8 +1294,8 @@ func (m Model) renderOpen(width, height int, focused bool) string {
 	if i, ok := m.selectedIndex(); ok && !m.browsing {
 		if m.ask != nil {
 			rows = append(rows, m.renderAsk(width)...)
-		} else if b := m.gitBanner(i, width); b != "" {
-			rows = append(rows, b)
+		} else {
+			rows = append(rows, m.gitBanner(i, width)...)
 		}
 	}
 	if c := m.countLine(); c != "" {
@@ -1299,8 +1380,8 @@ func (m Model) renderFlat(vis []int, width, visible int, focused bool) []string 
 	for i := start; i < end; i++ {
 		f := m.fields[vis[i]]
 		key := truncate(f.Key, keyW)
-		val, tag := m.valueCell(i, f, max(width-keyW-8, 8))
-		prefix := fmt.Sprintf("  %-*s  ", keyW, key)
+		val, tag := m.valueCell(i, vis[i], max(width-keyW-8-m.markWidth(), 8))
+		prefix := "  " + m.markCell(vis[i]) + fmt.Sprintf("%-*s  ", keyW, key)
 		line := prefix + val + tag
 		if focused && i == m.fieldCur {
 			line = selectedStyle(width).Render(line)
@@ -1390,13 +1471,14 @@ func (m Model) renderTree(vis []int, width, visible int, focused bool) []string 
 		label := strings.Repeat("  ", row.depth) + row.label
 		if row.vis < 0 {
 			// A heading is part of the keys under it, so it lights up too.
-			out = append(out, components.MarkMatches("  "+head.Render(truncate(label, width-4)), m.fieldQuery))
+			pad := strings.Repeat(" ", m.markWidth())
+			out = append(out, components.MarkMatches("  "+pad+head.Render(truncate(label, width-4-len(pad))), m.fieldQuery))
 			continue
 		}
 		keyW := min(labelW[row.parent], width/2)
-		val, tag := m.valueCell(row.vis, m.fields[vis[row.vis]], max(width-keyW-7, 8))
+		val, tag := m.valueCell(row.vis, vis[row.vis], max(width-keyW-7-m.markWidth(), 8))
 		label = truncate(label, keyW)
-		prefix := fmt.Sprintf("  %-*s ", keyW, label)
+		prefix := "  " + m.markCell(vis[row.vis]) + fmt.Sprintf("%-*s ", keyW, label)
 		line := prefix + val + tag
 		if focused && row.vis == m.fieldCur {
 			line = selectedStyle(width).Render(line)
@@ -1410,15 +1492,16 @@ func (m Model) renderTree(vis []int, width, visible int, focused bool) []string 
 // so a masked row shows why it is there.
 const valueTag = "   in value"
 
-// valueCell is the i-th visible value as shownValue gives it and, when the
-// row is found by its value alone, the tag that says so. The tag stays on a
+// valueCell is the i-th visible value (field fi) as shownValue gives it
+// and, when the row is found by its value alone, the tag that says so. The tag stays on a
 // revealed row: a long value may be cut off before the part that matched. n
 // caps the two together, so the row is as wide as any other.
-func (m Model) valueCell(i int, f secrets.Field, n int) (val, tag string) {
+func (m Model) valueCell(i, fi int, n int) (val, tag string) {
+	f := m.fields[fi]
 	if !m.valueOnlyMatch(f) {
-		return m.shownValue(i, f.Value, n), ""
+		return m.cellValue(i, fi, n), ""
 	}
-	val = m.shownValue(i, f.Value, max(n-len(valueTag), 8))
+	val = m.cellValue(i, fi, max(n-len(valueTag), 8))
 	// The mask keeps its width, so a narrow pane cuts the tag instead.
 	tag = truncate(valueTag, n-lipgloss.Width(val))
 	return val, lipgloss.NewStyle().Foreground(colorDim).Render(tag)
@@ -1428,9 +1511,9 @@ func (m Model) valueCell(i int, f secrets.Field, n int) (val, tag string) {
 // its value once revealed. prefix is the row up to the value. The tag is left
 // out, and so is a mask, which never holds what was typed.
 func (m Model) markField(line, key, prefix, val string) string {
-	from := lipgloss.Width(prefix)
+	from, keyFrom := lipgloss.Width(prefix), 2+m.markWidth()
 	return components.MarkMatches(line, m.fieldQuery,
-		[2]int{2, 2 + lipgloss.Width(key)}, [2]int{from, from + lipgloss.Width(val)})
+		[2]int{keyFrom, keyFrom + lipgloss.Width(key)}, [2]int{from, from + lipgloss.Width(val)})
 }
 
 // shownValue is the i-th visible value as the pane shows it: the mask, unless

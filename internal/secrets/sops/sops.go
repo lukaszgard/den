@@ -8,8 +8,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,11 +53,12 @@ type keyMemo struct {
 }
 
 var (
-	_ secrets.Item       = (*Item)(nil)
-	_ secrets.Editor     = (*Item)(nil)
-	_ secrets.Viewer     = (*Item)(nil)
-	_ secrets.AWSUser    = (*Item)(nil)
-	_ secrets.GitTracked = (*Item)(nil)
+	_ secrets.Item         = (*Item)(nil)
+	_ secrets.Editor       = (*Item)(nil)
+	_ secrets.Viewer       = (*Item)(nil)
+	_ secrets.AWSUser      = (*Item)(nil)
+	_ secrets.GitTracked   = (*Item)(nil)
+	_ secrets.GitVersioned = (*Item)(nil)
 )
 
 // New builds an item from its config entry. aws is the config's shared view
@@ -121,7 +126,13 @@ func (it *Item) Probe() secrets.Status {
 		}
 		return secrets.Status{Reason: err.Error()}
 	}
-	if keys, found, ok := it.keysOf(fi); ok {
+	return it.statusOf(it.keysOf(fi))
+}
+
+// statusOf is Probe's verdict on a version of the file whose key metadata
+// is keys: found false when it has none, ok false when den cannot parse it.
+func (it *Item) statusOf(keys masterKeys, found, ok bool) secrets.Status {
+	if ok {
 		if !found {
 			return secrets.Status{Reason: "not encrypted with sops (no sops metadata in the file)"}
 		}
@@ -139,6 +150,43 @@ func (it *Item) Probe() secrets.Status {
 		return secrets.Status{Reason: reason}
 	}
 	return secrets.Status{Ready: true}
+}
+
+// ProbeBlob is Probe of blob, the file as another git branch has it: the
+// branch may be encrypted to keys the working copy is not.
+func (it *Item) ProbeBlob(blob []byte) secrets.Status {
+	if _, err := exec.LookPath("sops"); err != nil {
+		return secrets.NotInstalled("sops")
+	}
+	return it.statusOf(parseMasterKeys(it.path, blob))
+}
+
+// KeysAdded names, one per line, each key blob's metadata sends sops to that
+// base's does not: a new KMS key, role or profile, a Vault, an Azure vault, a
+// GCP key. Whoever can push a branch decides those, and decrypting hands
+// them the person's credentials (hc_vault sends VAULT_TOKEN to the address
+// the file names), so the pane asks first. base is nil when the base branch
+// does not have the file; then every such key is new.
+func (it *Item) KeysAdded(base, blob []byte) []string {
+	keys, found, ok := parseMasterKeys(it.path, blob)
+	switch {
+	case !ok:
+		return []string{"key metadata den cannot read, so cannot check"}
+	case !found:
+		return nil // sops refuses a file without metadata: it asks no one
+	}
+	var have []string
+	if base != nil {
+		old, _, _ := parseMasterKeys(it.path, base)
+		have = old.remoteKeys()
+	}
+	var added []string
+	for _, k := range keys.remoteKeys() {
+		if !slices.Contains(have, k) && !slices.Contains(added, k) {
+			added = append(added, k)
+		}
+	}
+	return added
 }
 
 // UsesAWS reports whether an AWS login decides if the file can be read: it
@@ -179,11 +227,42 @@ func (it *Item) keysOf(fi os.FileInfo) (keys masterKeys, found, ok bool) {
 // Read decrypts the file to JSON on stdout and flattens it. The plaintext only
 // ever lives in this process's memory: nothing is written to disk.
 func (it *Item) Read(ctx context.Context) ([]secrets.Field, error) {
+	return it.decrypt(ctx, nil, "--decrypt", "--output-type", "json", it.path)
+}
+
+// useStdin is whether sops can read ciphertext from /dev/stdin; Windows has
+// none, so ReadBlob goes through a private temp file there.
+var useStdin = runtime.GOOS != "windows"
+
+// ReadBlob decrypts blob, the file as another git branch has it. sops reads
+// the ciphertext from stdin and takes the format from the file's own name
+// (--filename-override, sops 3.9), so nothing is checked out and the
+// plaintext, as with Read, never touches the disk.
+func (it *Item) ReadBlob(ctx context.Context, blob []byte) ([]secrets.Field, error) {
+	if useStdin {
+		return it.decrypt(ctx, bytes.NewReader(blob), "decrypt", "--filename-override", it.path, "--output-type", "json", "/dev/stdin")
+	}
+	dir, err := os.MkdirTemp("", "den-sops-") // 0700: the ciphertext is the team's, not everyone's
+	if err != nil {
+		return nil, fmt.Errorf("sops: %w", err)
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "ciphertext")
+	if err := os.WriteFile(file, blob, 0o600); err != nil {
+		return nil, fmt.Errorf("sops: %w", err)
+	}
+	return it.decrypt(ctx, nil, "decrypt", "--filename-override", it.path, "--output-type", "json", file)
+}
+
+// decrypt runs sops with args, which print the document as JSON, and
+// flattens it.
+func (it *Item) decrypt(ctx context.Context, stdin io.Reader, args ...string) ([]secrets.Field, error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "sops", "--decrypt", "--output-type", "json", it.path)
+	cmd := exec.CommandContext(ctx, "sops", args...)
 	cmd.Env = it.env()
+	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
