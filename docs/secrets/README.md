@@ -126,8 +126,8 @@ secrets:
 | `aws_region`  | no       | Exported as `AWS_REGION`.                                                    |
 | `auto_reveal` | no       | `true` shows every value in clear when the secret opens. Default `false` (masked). `a` toggles it at runtime. |
 | `view`        | no       | `tree` or `flat` ([above](#tree-or-flat-view)). Default: `secrets.view`, else `tree`. `t` toggles it at runtime. |
-| `git.branch`  | no       | For a file in a git working copy: the branch whose upstream the file is compared with and updated from, whatever branch is checked out. Default: the branch checked out. [Files in git](#files-in-git-sops). |
-| `git.check`   | no       | `false` shows no git state and offers no `f` or `u` for this file. Default `true`. |
+| `git.branch`  | no       | For a file in a git working copy: the branch whose upstream the file is compared with and updated from, whatever branch is checked out, and the base [other branches](#a-file-on-another-branch-sops) are marked against. Default: the branch checked out. [Files in git](#files-in-git-sops). |
+| `git.check`   | no       | `false` shows no git state and offers no `f`, `u` or `b` for this file. Default `true`. |
 
 A file in a git working copy needs no `git:` block: den finds the repository, the
 branch and its upstream by itself.
@@ -433,6 +433,7 @@ Select **Secrets** in the left menu and press `→` or `Enter` to focus the list
 | `e`     | Edit in `$EDITOR` via `sops edit` (SOPS only)                 |
 | `f`     | Fetch the file's upstream and check again (a file in git)     |
 | `u`     | Fetch, then fast-forward the branch after asking (a file in git) |
+| `b`     | Read the file as another branch has it ([below](#a-file-on-another-branch-sops)); in an open branch, `d` shows only the keys it changed |
 | `l`     | Forget every remembered KeePassXC master password             |
 | `L`     | Run the selected secret's `login` command (Vault)             |
 | `Esc`   | Clear the filter; then close the secret and drop its values   |
@@ -568,6 +569,110 @@ Some things to know:
   value still makes the file `not committed`. The commit subject in the details
   box shows what an upstream change was.
 - Git state isn't part of `den mcp` or `--json`.
+
+### A file on another branch (SOPS)
+
+![secrets-branches.gif](secrets-branches.gif)
+
+A team changes its SOPS files through pull requests: a rotated password, a new key.
+`git diff` shows nothing useful on an encrypted file, and checking the branch out to
+decrypt it disturbs your clone. `b` reads the file as another branch has it, straight
+from git's objects, with nothing checked out, and marks what the branch changed.
+
+**The picker.** `b`, on a file in a git working copy, lists the branches of its remote
+as your clone last fetched them, newest first:
+
+```
+  Branches  payments dev
+  secrets/payments-dev.enc.yaml · compared with origin/main · fetched 2h ago
+  3 branches of origin, 1 changing the file
+
+  ● working copy (main @ 025e948)
+    origin/feat/rotate-payments  ~ changed           3h ago  Anna  rotate the payments password, add the webhook secret
+```
+
+| Key     | In the picker                                                         |
+|---------|-----------------------------------------------------------------------|
+| `↑`/`↓` | Move between branches                                                 |
+| `Enter` | Read the file as that branch has it; on `working copy`, go back to your own file |
+| `s`     | Every branch, or only those whose file differs from the base (the default) |
+| `f`     | Fetch every branch of the remote (`+refs/heads/*:refs/remotes/origin/*`, `--prune`, no tags, 60 s at most), so new pull requests show up and merged or deleted ones drop out |
+| `/`     | Filter by branch name, author or commit subject                       |
+| `Esc`   | Clear the filter; then back                                           |
+
+Only the remote-tracking branches of the file's upstream remote are listed (`origin`
+when the branch tracks none). A branch without the file says `not on this branch` and
+can't be opened. As everywhere else, den never fetches by itself: `f` does.
+
+**The file on a branch.** `Enter` decrypts the branch's version and the base's, and
+marks each key against the base: `+` added, `~` changed, `−` removed (with the base's
+value, dimmed). A changed key shows both values, the base's, an arrow and the
+branch's, masked like any other until `r` or `a`; revealed, the part that differs is
+lit up on each side. A value too long for its half of the row is cut to a window
+around the change, so one character edited deep in a long token stays in view. `d`
+shows only the marked keys. A banner says which version is on screen:
+
+```
+  ⎇ viewing origin/feat/rotate-payments @ d2c7d4a, not your working copy
+  1 added, 1 changed vs origin/main   b: branch  d: changes only
+  5 keys
+
+    db.user                           ••••••••
+  ~ db.password                       •••••••• → ••••••••
+    api.token                         ••••••••
+  + api.webhook_secret                ••••••••
+    client.orders.basicauth.clientId  ••••••••
+```
+
+With `a`, the changed key reads `~ db.password  battery-staple → tr0ub4dor-3`. `y`
+copies the branch's value.
+
+The list marks the secret `⎇ feat/rotate-payments`, and the details box adds a
+`Viewing` row with the newest commit on the branch that changed the file. The choice
+is per secret and lasts the session: it survives leaving the pane, while the
+decrypted values, the branch's and the base's, are dropped as always. A config
+reload goes back to the working copy.
+
+**The base** is what the marks and the picker's filter compare with, and the picker
+names it. den takes the first of these that your clone has:
+
+1. the upstream of `git.branch`, when it is set;
+2. the branch `origin/HEAD` points at;
+3. `origin/main`, then `origin/master`;
+4. the file's own upstream.
+
+The comparison is with the base as it is now, not where the branch left it: a change
+the base made since shows as well.
+
+**While a branch is shown**, `e` and `u` refuse with a message: they act on your
+working copy, and `b` → `working copy` goes back to it. `f` fetches every branch and
+reads the branch again at its new tip; a branch that is gone (merged or deleted)
+falls back to the working copy and says so.
+
+**New keys are asked about.** A sops file's metadata decides where sops sends the
+decrypt request, and so where your credentials go: a KMS key in another account, a
+role to assume, a Vault address (sops sends your `VAULT_TOKEN` there), an Azure vault.
+Anyone who can push a branch can change it. So before decrypting a branch's version,
+den compares its keys with the base's, and when the branch names one the base does
+not, it asks first:
+
+```
+On origin/feat/x, payments dev names keys origin/main does not: Vault key
+transit/grab at https://vault.example.com. sops would use your credentials with them
+to decrypt it. Decrypt anyway?
+```
+
+`n` decrypts nothing. age and PGP keys decrypt on your machine, so a new recipient is
+not asked about.
+
+**Nothing touches the disk or the clone.** den reads the ciphertext with `git cat-file`
+and hands it to `sops decrypt --filename-override <file> /dev/stdin`, so the plaintext
+stays in memory, as for the working copy. Windows has no `/dev/stdin`: there the
+ciphertext goes through a private temp file (`0600` in a `0700` folder), removed once
+sops is done. Listing branches is offline: one `git for-each-ref` and one
+`git cat-file --batch-check` however many branches there are. Fork pull requests
+(`refs/pull/*`) and local branches are not listed, and there is no CLI or MCP
+equivalent.
 
 ## Providers: supported and planned
 

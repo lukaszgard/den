@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Makes the git working copies that docs/secrets/secrets-git.tape records:
+# Makes the git working copies that docs/secrets/secrets-git.tape and
+# docs/secrets/secrets-branches.tape record:
 #
 #   docs/secrets/demo/git-demo.sh
 #
@@ -7,7 +8,10 @@
 # repository; infra, your clone of it, which den follows; and teammate, a clone in
 # which a teammate rotates the database password of the secret and pushes. Your
 # clone has not fetched since, so den first shows the file up to date with what it
-# knows, and f finds the newer version. The secret is docs/secrets/demo/demo.enc.yaml
+# knows, and f finds the newer version. The teammate then opens two pull requests:
+# feat/rotate-payments changes the password again and adds a webhook secret, and
+# feat/unrelated leaves the file alone, so the branch picker (b) has one branch to
+# hide until s. Your clone knows neither until f in the picker fetches them. The secret is docs/secrets/demo/demo.enc.yaml
 # (fake values, encrypted to the demo age key beside it). git runs here without
 # your global config, so your signing and hooks stay out of it. Run it from the
 # repository root; it starts afresh every time.
@@ -37,4 +41,16 @@ g clone -q "$dir/remote.git" "$dir/infra"
 sops set "$dir/teammate/secrets/payments-dev.enc.yaml" '["db"]["password"]' '"battery-staple"'
 g -C "$dir/teammate" commit -q -am "rotate the payments db password"
 g -C "$dir/teammate" push -q origin main
-echo "your clone is $dir/infra, one commit behind origin/main"
+
+# Two pull requests: one changes a value and adds a key, one leaves the file alone.
+g -C "$dir/teammate" checkout -q -b feat/rotate-payments
+sops set "$dir/teammate/secrets/payments-dev.enc.yaml" '["db"]["password"]' '"tr0ub4dor-3"'
+sops set "$dir/teammate/secrets/payments-dev.enc.yaml" '["api"]["webhook_secret"]' '"whsec-demo-42"'
+g -C "$dir/teammate" commit -q -am "rotate the payments password, add the webhook secret"
+g -C "$dir/teammate" push -q origin feat/rotate-payments
+g -C "$dir/teammate" checkout -q -b feat/unrelated main
+echo "Owned by the platform team." >>"$dir/teammate/README.md"
+g -C "$dir/teammate" commit -q -am "say who owns the repository"
+g -C "$dir/teammate" push -q origin feat/unrelated
+g -C "$dir/teammate" checkout -q main
+echo "your clone is $dir/infra, one commit behind origin/main, and has not seen feat/rotate-payments or feat/unrelated"
