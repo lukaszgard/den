@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.13.0] - 2026-12-02
+
+**See what a pull request does to a SOPS secret, without checking its branch out.** To review a
+pull request that rotates a password or adds a key, you had to check its branch out and decrypt by
+hand, and `git diff` shows nothing useful on an encrypted file. In the Secrets panel, `b` now reads
+the file as another branch has it, straight from git, and marks what the branch changed against
+the base branch. Your clone is never touched.
+
+### 🔐 Secrets
+
+- `b` on a SOPS file in a git working copy lists the branches of its remote, newest first, as your
+  clone last fetched them: only those whose file differs from the base branch, or every one with
+  `s`. `f` there fetches every branch of the remote and drops the merged and deleted ones; den
+  still never fetches on its own.
+- Picking a branch decrypts its version and the base's and marks each key: `+` added, `~` changed,
+  `−` removed. A changed key shows the old value beside the new one, with the part that differs lit
+  up, and `d` keeps only the marked keys. The base is the upstream of `git.branch`, else the branch
+  `origin/HEAD` points at, `origin/main`, `origin/master`, and last the file's own upstream.
+- Nothing is checked out and no plaintext touches the disk: den reads the ciphertext with
+  `git cat-file` and sops decrypts it from stdin (on Windows, from a private temp file removed
+  afterwards).
+- Before decrypting a branch whose file names keys the base's does not (a new KMS key, role or
+  profile, a Vault address, an Azure vault or a GCP key), den asks first: sops would use your
+  credentials with them, and anyone who can push a branch can add one.
+- The branch shown is per secret and lasts the session, and the list marks it `⎇ <branch>`. `e`
+  and `u` refuse while a branch is shown, since they act on the working copy. A branch that is gone
+  after a fetch falls back to the working copy, and one that moved is read again at its new tip.
+
 ## [1.12.1] - 2026-11-26
 
 **DocumentDB clusters in AWS China now connect without a `ca_file`.** In `cn-north-1` and
