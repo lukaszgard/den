@@ -375,7 +375,7 @@ func editDistance(a, b string) int {
 }
 
 // settingWarnings are values den ignores without failing: panel names it does
-// not have, and a log level it does not know.
+// not have, Secrets list columns it ignores, and a log level it does not know.
 func settingWarnings(cfg *Config, root *yaml.Node) Problems {
 	var ps Problems
 	for _, key := range []string{"menu_order", "disabled_panes"} {
@@ -400,10 +400,48 @@ func settingWarnings(cfg *Config, root *yaml.Node) Problems {
 			ps = append(ps, p)
 		}
 	}
+	if s := cfg.Secrets; s != nil {
+		ps = append(ps, columnWarnings(s.Columns, root)...)
+	}
 	if l := cfg.Logs; l != nil && l.Level != "" && !slices.Contains(logLevels, strings.ToLower(l.Level)) {
 		ps = append(ps, Problem{
 			Severity: SeverityWarning, Line: lineAt(root, "logs.level"), Key: "logs.level", Code: "log-level",
 			Msg: fmt.Sprintf("logs.level: %q is not a level (trace, debug, info, warn or error), info is used", l.Level),
+		})
+	}
+	return ps
+}
+
+// columnWarnings are what the Secrets list ignores in secrets.columns: a
+// column it does not have, one listed twice, and the name left out, which
+// it shows anyway.
+func columnWarnings(cols []string, root *yaml.Node) Problems {
+	var ps Problems
+	seen := map[string]bool{}
+	for i, name := range cols {
+		at := fmt.Sprintf("secrets.columns[%d]", i)
+		p := Problem{Severity: SeverityWarning, Line: lineAt(root, at), Key: at}
+		switch {
+		case !slices.Contains(SecretColumns, name):
+			p.Code, p.Msg = "unknown-column", fmt.Sprintf("secrets.columns: unknown column %q, ignored", name)
+			if s := suggest(name, SecretColumns); s != "" {
+				p.Hint = fmt.Sprintf("did you mean %q?", s)
+			} else {
+				p.Hint = "columns: " + strings.Join(SecretColumns, ", ")
+			}
+		case seen[name]:
+			p.Code, p.Msg = "duplicate-column", fmt.Sprintf("secrets.columns: %q is listed twice, the second is ignored", name)
+		default:
+			seen[name] = true
+			continue
+		}
+		ps = append(ps, p)
+	}
+	if len(cols) > 0 && !seen["name"] {
+		ps = append(ps, Problem{
+			Severity: SeverityWarning, Line: lineAt(root, "secrets.columns"), Key: "secrets.columns", Code: "name-column",
+			Msg:  "secrets.columns: name is not listed, but the list always shows it",
+			Hint: "it comes first; list it to put it elsewhere",
 		})
 	}
 	return ps

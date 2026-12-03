@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,6 +146,8 @@ func (m Model) recheckGit(req gitRequest) (Model, tea.Cmd) {
 		items []int
 		files []gitfile.File
 	}
+	// The last change costs a git log per file: asked only when shown.
+	change := slices.Contains(m.columns, "changed")
 	var groups []*group
 	byRepo := map[string]*group{}
 	for i, it := range m.items {
@@ -160,7 +163,7 @@ func (m Model) recheckGit(req gitRequest) (Model, tea.Cmd) {
 			groups = append(groups, g)
 		}
 		g.items = append(g.items, i)
-		g.files = append(g.files, gitfile.File{Path: path, Branch: spec.Branch})
+		g.files = append(g.files, gitfile.File{Path: path, Branch: spec.Branch, Change: change})
 	}
 	if len(groups) == 0 {
 		return m, nil

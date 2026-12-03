@@ -182,6 +182,11 @@ type Model struct {
 	changesOnly bool
 	focus       uint64
 	fetchingAll bool // a FetchAll runs
+
+	// The list's columns, by key (table.go), and the one that carries the
+	// ⎇ mark of a branch read in place of the working copy.
+	columns []string
+	markCol string
 }
 
 // panes numbers the panes built, for Model.gen.
@@ -192,7 +197,7 @@ func New(items []secrets.Item, width, height int) Model {
 	m := Model{items: items, width: width, height: height, readFailed: map[int]bool{}, pwInput: newPasswordInput(), gen: panes.Add(1),
 		views: map[int]branchView{}}
 	m.statuses = probeAll(items)
-	return m
+	return m.WithColumns(nil)
 }
 
 // NewWithAWS is New for items that share logins, so that RecheckAWS can tell

@@ -384,7 +384,11 @@ func New(mgr *service.Manager, opts Options) *AppModel {
 // follows the files kept in a git working copy.
 func newSecretsPane(cfg *config.Config, awsCfgPath string, width, height int) secretspane.Model {
 	logins := secrets.NewAWSLogins(awsCfgPath)
-	return secretspane.NewWithAWS(providers.Items(cfg, logins), logins, width, height).WithGit(gitfile.Git{})
+	var columns []string
+	if cfg != nil && cfg.Secrets != nil {
+		columns = cfg.Secrets.Columns
+	}
+	return secretspane.NewWithAWS(providers.Items(cfg, logins), logins, width, height).WithColumns(columns).WithGit(gitfile.Git{})
 }
 
 // buildRunbookRegistry builds the runbook registry for cfg. Failures are

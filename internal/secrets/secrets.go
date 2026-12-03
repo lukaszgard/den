@@ -91,6 +91,19 @@ type Profiled interface {
 	Profile() string
 }
 
+// Regioned is implemented by items read in an AWS region set in den.yaml:
+// Region is that region, for the list, and "" when the profile's is used.
+type Regioned interface {
+	Region() string
+}
+
+// Keyed is implemented by items opened with keys of their own: Keys names
+// their kinds, for the list (kms, age; a password, a key file), never a key
+// itself. nil when they are not known.
+type Keyed interface {
+	Keys() []string
+}
+
 // Detail is a non-secret label/value pair shown for the selected item.
 type Detail struct {
 	Label string

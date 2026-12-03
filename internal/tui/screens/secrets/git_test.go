@@ -70,6 +70,7 @@ type fakeGit struct {
 	fetched map[string]bool
 	fetches []string // repositories fetched, in order
 	checks  int
+	files   []gitfile.File // what the checks were asked about
 	ffs     int
 
 	// The remote's branches as the clone has them, then once FetchAll ran
@@ -144,6 +145,7 @@ func (f *fakeGit) Repo(file string) string { return f.repos[file] }
 
 func (f *fakeGit) Check(_ context.Context, repo string, files []gitfile.File) []gitfile.FileState {
 	f.checks++
+	f.files = append(f.files, files...)
 	out := make([]gitfile.FileState, len(files))
 	for i, file := range files {
 		st, ok := f.after[file.Path]

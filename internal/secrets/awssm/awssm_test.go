@@ -151,4 +151,14 @@ func TestProfile(t *testing.T) {
 	}
 }
 
+// Region is aws_region, or "" for the profile's.
+func TestRegion(t *testing.T) {
+	for region, want := range map[string]string{"eu-west-1": "eu-west-1", "": ""} {
+		var it secrets.Item = New(config.AWSSecretsManagerSecretSpec{Name: "x", SecretID: "x", AWSRegion: region}, nil)
+		if r, ok := it.(secrets.Regioned); !ok || r.Region() != want {
+			t.Errorf("aws_region %q: Region should be %q", region, want)
+		}
+	}
+}
+
 func writeFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o600) }

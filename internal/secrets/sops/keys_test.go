@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -367,6 +368,38 @@ func TestProfile(t *testing.T) {
 		if got := New(tc.spec, nil).Profile(); got != tc.want {
 			t.Errorf("%s: Profile = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Region is aws_region, and Keys names the kinds of key the file is
+// encrypted to, as sops names them, in one order.
+func TestRegionAndKeys(t *testing.T) {
+	ageHome(t)
+	kmsAge := writeDoc(t, "both.enc.yaml", "a: ENC[x]\nsops:\n    age:\n        - recipient: {R}\n    kms:\n        - arn: arn:aws:kms:eu-central-1:111122223333:key/abc\n", "age1x")
+	pgpOnly := writeDoc(t, "pgp.enc.yaml", "a: ENC[x]\nsops:\n    pgp:\n        - fp: 85D77543B3D624B63CEA9E6DBC17301B491B3F21\n", "")
+	vault := writeDoc(t, "vault.enc.yaml", "a: ENC[x]\nsops:\n    hc_vault:\n        - vault_address: https://v\n    gcp_kms:\n        - resource_id: projects/p\n    age:\n        - recipient: {R}\n", "age1x")
+	for _, tc := range []struct {
+		name string
+		file string
+		want []string
+	}{
+		{"kms and age", kmsAge, []string{"age", "kms"}},
+		{"pgp only", pgpOnly, []string{"pgp"}},
+		{"key groups", writeDoc(t, "groups.yaml", keyGroupsDoc, "age1x"), []string{"age", "pgp"}},
+		{"backends den cannot check come last", vault, []string{"age", "gcp_kms", "hc_vault"}},
+		{"garbage", writeDoc(t, "garbage.yaml", "- [unclosed", ""), nil},
+		{"no sops metadata", writeDoc(t, "plain.yaml", "a: b\n", ""), nil},
+		{"missing file", filepath.Join(t.TempDir(), "none.yaml"), nil},
+	} {
+		if got := New(config.SOPSSecretSpec{File: tc.file}, nil).Keys(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: Keys = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if got := New(config.SOPSSecretSpec{File: kmsAge, AWSRegion: "eu-central-1"}, nil).Region(); got != "eu-central-1" {
+		t.Errorf("Region = %q", got)
+	}
+	if got := New(config.SOPSSecretSpec{File: kmsAge}, nil).Region(); got != "" {
+		t.Errorf("Region without aws_region = %q, want the profile's (empty)", got)
 	}
 }
 

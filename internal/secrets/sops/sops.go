@@ -58,6 +58,8 @@ var (
 	_ secrets.Viewer       = (*Item)(nil)
 	_ secrets.AWSUser      = (*Item)(nil)
 	_ secrets.Profiled     = (*Item)(nil)
+	_ secrets.Regioned     = (*Item)(nil)
+	_ secrets.Keyed        = (*Item)(nil)
 	_ secrets.GitTracked   = (*Item)(nil)
 	_ secrets.GitVersioned = (*Item)(nil)
 )
@@ -210,6 +212,29 @@ func (it *Item) Profile() string {
 		return "env"
 	}
 	return ""
+}
+
+// Region is aws_region; "" leaves it to the profile.
+func (it *Item) Region() string { return it.spec.AWSRegion }
+
+// Keys are the kinds of key the file is encrypted to, as sops names them:
+// age, pgp, kms, then the backends den cannot check. nil when the file is
+// not there or its metadata cannot be read.
+func (it *Item) Keys() []string {
+	k, found, ok := it.masterKeys()
+	if !ok || !found {
+		return nil
+	}
+	var out []string
+	for _, b := range []struct {
+		name string
+		n    int
+	}{{"age", len(k.Age)}, {"pgp", len(k.PGP)}, {"kms", len(k.KMS)}} {
+		if b.n > 0 {
+			out = append(out, b.name)
+		}
+	}
+	return append(out, k.Other...)
 }
 
 // masterKeys is the key metadata of the file as it is now.

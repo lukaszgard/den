@@ -15,8 +15,9 @@ const rowIndent = 3
 // them, for the ! of one that asks before running.
 const nameTitle = "  NAME"
 
-// table is the Runbooks table. Name and env · profile grow up to what their
-// widest cell needs, the description takes the rest.
+// table is the Runbooks table. Name, description and env · profile grow up
+// to what their widest cell needs; room to spare goes to the columns that
+// grow, so the table spans the pane (components.Table.Layout).
 func (m Model) table() components.Table[entry] {
 	return components.Table[entry]{Indent: rowIndent, Columns: []components.Column[entry]{
 		{Title: "STATUS", Min: 11, Max: 11, Cell: func(e entry) string { return status(e, e.state(), m.now()) }},

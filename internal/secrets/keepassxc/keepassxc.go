@@ -52,6 +52,7 @@ var (
 	_ secrets.Locker   = (*Item)(nil)
 	_ secrets.Toggler  = (*Item)(nil)
 	_ secrets.Browser  = (*Item)(nil)
+	_ secrets.Keyed    = (*Item)(nil)
 )
 
 // New builds an item from its config entry. remember_password was validated
@@ -104,6 +105,17 @@ func (it *Item) Details() []secrets.Detail {
 		d = append(d, secrets.Detail{Label: "Password", Value: "asked every time"})
 	}
 	return d
+}
+
+// Keys is what opens the database: a password, a key file, or both.
+func (it *Item) Keys() []string {
+	switch {
+	case it.spec.NoPassword:
+		return []string{"key file"}
+	case it.spec.KeyFile != "":
+		return []string{"password", "key file"}
+	}
+	return []string{"password"}
 }
 
 func (it *Item) Toggles() []secrets.Toggle {

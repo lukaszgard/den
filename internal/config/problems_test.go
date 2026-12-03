@@ -181,6 +181,45 @@ logs:
 	}
 }
 
+// secrets.columns warns, like menu_order, and never stops den: an unknown
+// column and the second of two are ignored, and the name is shown anyway.
+func TestCheckWarnsAboutSecretsColumns(t *testing.T) {
+	cfg, ps := problemsOf(t, `
+secrets:
+  columns:
+    - status
+    - brnach
+    - git
+    - zzzzzz
+    - git
+`)
+	if cfg == nil {
+		t.Fatalf("these are warnings, the config must load: %v", ps)
+	}
+	wantProblem(t, ps, SeverityWarning, 4, `secrets.columns: unknown column "brnach", ignored`)
+	wantHint(t, ps, 4, "unknown-column", `did you mean "branch"?`)
+	wantProblem(t, ps, SeverityWarning, 6, `secrets.columns: unknown column "zzzzzz", ignored`)
+	wantHint(t, ps, 6, "unknown-column", "columns: "+strings.Join(SecretColumns, ", "))
+	wantProblem(t, ps, SeverityWarning, 7, `secrets.columns: "git" is listed twice, the second is ignored`)
+	wantProblem(t, ps, SeverityWarning, 2, "secrets.columns: name is not listed, but the list always shows it")
+	for _, p := range ps {
+		switch {
+		case p.Severity != SeverityWarning:
+			t.Errorf("not a warning: %+v", p)
+		case p.Line == 7 && (p.Code != "duplicate-column" || p.Key != "secrets.columns[4]"):
+			t.Errorf("the second git: %+v", p)
+		case p.Line == 2 && (p.Code != "name-column" || p.Key != "secrets.columns"):
+			t.Errorf("name missing: %+v", p)
+		}
+	}
+
+	for _, src := range []string{"secrets: {columns: [name, git]}\n", "secrets: {view: flat}\n"} {
+		if _, ps := problemsOf(t, src); len(ps) != 0 {
+			t.Errorf("%s: %v", src, ps)
+		}
+	}
+}
+
 func TestProblemLinesAddTheHintAfterAnArrow(t *testing.T) {
 	p := Problem{Msg: "unknown key", Hint: "did you mean x?"}
 	if got := p.Lines(); !slices.Equal(got, []string{"unknown key", "→ did you mean x?"}) {
@@ -232,6 +271,31 @@ func TestSchemaListsThePanelNames(t *testing.T) {
 	for _, key := range []string{"menu_order", "disabled_panes"} {
 		if got := s.Properties[key].Items.Enum; !slices.Equal(got, PaneNames) {
 			t.Errorf("schema %s items enum = %v, want %v (run make generate)", key, got, PaneNames)
+		}
+	}
+}
+
+// The Secrets list's columns are in the schema too, and the default list is
+// made of them.
+func TestSchemaListsTheSecretColumns(t *testing.T) {
+	var s struct {
+		Defs map[string]struct {
+			Properties map[string]struct {
+				Items struct {
+					Enum []string `json:"enum"`
+				} `json:"items"`
+			} `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(den.Schema, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Defs["SecretsConfig"].Properties["columns"].Items.Enum; !slices.Equal(got, SecretColumns) {
+		t.Errorf("schema secrets.columns items enum = %v, want %v (run make generate)", got, SecretColumns)
+	}
+	for _, c := range DefaultSecretColumns {
+		if !slices.Contains(SecretColumns, c) {
+			t.Errorf("default column %q is not a column", c)
 		}
 	}
 }

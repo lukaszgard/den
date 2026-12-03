@@ -5,19 +5,25 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/lukaszgard/den/internal/config"
 	"github.com/lukaszgard/den/internal/secrets"
+	"github.com/lukaszgard/den/internal/secrets/gitfile"
 	"github.com/lukaszgard/den/internal/tui/components"
 	"github.com/lukaszgard/den/internal/tui/testkeys"
 
 	"github.com/charmbracelet/x/ansi"
 )
 
+// headerMark finds the header row: NAME is the one column always shown.
+const headerMark = " NAME "
+
 // cell is what the list shows under the column title on the row that
 // contains row, as the header lays the columns out.
 func cell(t *testing.T, view, row, title string) string {
 	t.Helper()
-	head := lineWith(t, view, " STATUS ")
+	head := lineWith(t, view, headerMark)
 	var starts []int
 	var titles []string
 	for i := 0; i < len(head); {
@@ -50,51 +56,67 @@ func cell(t *testing.T, view, row, title string) string {
 // header is the titles of the list's columns, left to right.
 func header(t *testing.T, view string) []string {
 	t.Helper()
-	return strings.Fields(lineWith(t, view, " STATUS "))
+	return strings.Fields(lineWith(t, view, headerMark))
 }
 
 // rowItem is a secret with something in every column of the list.
 type rowItem struct {
 	gitItem
-	provider, desc, profile string
+	provider, desc, profile, region string
+	keys                            []string
 }
 
 func (r rowItem) Provider() string    { return r.provider }
 func (r rowItem) Description() string { return r.desc }
 func (r rowItem) Profile() string     { return r.profile }
+func (r rowItem) Region() string      { return r.region }
+func (r rowItem) Keys() []string      { return r.keys }
 
 // tablePane lists a SOPS file in git that is behind its upstream, a Vault
 // secret and a Secrets Manager secret whose login expired.
 func tablePane(t *testing.T) Model {
 	t.Helper()
-	g := newFakeGit()
-	pay := rowItem{newGitItem("payments dev", "/r/infra/secrets/payments-dev.enc.yaml"), "sops", "Payments team, dev account", "acme-dev"}
-	grafana := rowItem{newGitItem("grafana admin", "secret/grafana/admin"), "vault", "Grafana's admin login", "vault.acme.com:8200"}
-	stripe := rowItem{newGitItem("stripe", "prod/stripe"), "aws secrets manager", "Stripe API keys", "acme-prod"}
-	stripe.status = secrets.Status{Reason: "SSO login expired — log in from the AWS pane"}
-	g.repos[pay.path] = "/r/infra"
-	g.before[pay.path] = outdatedState()
-	m := New([]secrets.Item{pay, grafana, stripe}, 100, 30).WithGit(g)
-	m, _ = drive(t, m, tick(m))
+	m, _ := tablePaneWith(t, nil)
 	return m
 }
 
+// tablePaneWith is tablePane with secrets.columns set to cols.
+func tablePaneWith(t *testing.T, cols []string) (Model, *fakeGit) {
+	t.Helper()
+	g := newFakeGit()
+	pay := rowItem{gitItem: newGitItem("payments dev", "/r/infra/secrets/payments-dev.enc.yaml"), provider: "sops",
+		desc: "Payments team, dev account", profile: "acme-dev", region: "eu-central-1", keys: []string{"age", "kms"}}
+	grafana := rowItem{gitItem: newGitItem("grafana admin", "secret/grafana/admin"), provider: "vault",
+		desc: "Grafana's admin login", profile: "vault.acme.com:8200"}
+	stripe := rowItem{gitItem: newGitItem("stripe", "prod/stripe"), provider: "aws secrets manager",
+		desc: "Stripe API keys", profile: "acme-prod", region: "us-east-1"}
+	stripe.status = secrets.Status{Reason: "SSO login expired — log in from the AWS pane"}
+	g.repos[pay.path] = "/r/infra"
+	st := outdatedState()
+	st.Change = gitfile.Commit{Short: "c0ffee1", Subject: "add the payments key", Author: "Anna", When: time.Now().Add(-5 * time.Hour)}
+	g.before[pay.path] = st
+	m := New([]secrets.Item{pay, grafana, stripe}, 100, 30).WithColumns(cols).WithGit(g)
+	m, _ = drive(t, m, tick(m))
+	return m, g
+}
+
 // The list is a table: a header row, a rule under it, then a row per secret
-// with its status, name, type, git state, profile, location and description.
+// with its status, name, type, branch, git state, profile, location and
+// description.
 func TestSecretsListIsATable(t *testing.T) {
 	m := tablePane(t)
 	// Wide enough for every cell whole.
 	v := ansi.Strip(m.View(180, 30, true))
-	if got := header(t, v); !slices.Equal(got, []string{"STATUS", "NAME", "TYPE", "GIT", "PROFILE", "LOCATION", "DESCRIPTION"}) {
+	if got := header(t, v); !slices.Equal(got, []string{"STATUS", "NAME", "TYPE", "BRANCH", "GIT", "PROFILE", "LOCATION", "DESCRIPTION"}) {
 		t.Fatalf("header = %q", got)
 	}
 	lines := strings.Split(v, "\n")
-	h := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, " STATUS ") })
+	h := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, headerMark) })
 	rule := strings.TrimRight(lines[h+1], " ")
 	if !strings.HasPrefix(rule, "   ─") || strings.Trim(rule, " ─") != "" || len([]rune(rule)) < len(strings.TrimRight(lines[h], " ")) {
 		t.Errorf("no rule under the header:\n%s\n%s", lines[h], lines[h+1])
 	}
-	for col, want := range map[string]string{"STATUS": "● ready", "NAME": "payments dev", "TYPE": "sops", "GIT": "↓ outdated",
+	for col, want := range map[string]string{"STATUS": "● ready", "NAME": "payments dev", "TYPE": "sops", "BRANCH": "main", "GIT": "↓ outdated",
 		"PROFILE": "acme-dev", "LOCATION": "/r/infra/secrets/payments-dev.enc.yaml", "DESCRIPTION": "Payments team, dev account"} {
 		if got := cell(t, v, "payments dev", col); got != want {
 			t.Errorf("%s = %q, want %q", col, got, want)
@@ -103,8 +125,10 @@ func TestSecretsListIsATable(t *testing.T) {
 	if got := cell(t, v, "grafana admin", "PROFILE"); got != "vault.acme.com:8200" {
 		t.Errorf("a Vault secret's PROFILE is its server: %q", got)
 	}
-	if got := cell(t, v, "grafana admin", "GIT"); got != "" {
-		t.Errorf("a secret in no repository has an empty GIT cell: %q", got)
+	for _, col := range []string{"BRANCH", "GIT"} {
+		if got := cell(t, v, "grafana admin", col); got != "" {
+			t.Errorf("a secret in no repository has an empty %s cell: %q", col, got)
+		}
 	}
 	// The provider headings are gone: TYPE says it on every row.
 	if strings.Contains(v, "SOPS") || strings.Contains(v, "AWS SECRETS MANAGER") {
@@ -113,18 +137,18 @@ func TestSecretsListIsATable(t *testing.T) {
 }
 
 // A narrow pane gives up the description first, then the profile, the type
-// and the location. Status, name and git stay.
+// and the location. Status, name, branch and git stay.
 func TestSecretsColumnsFollowTheWidth(t *testing.T) {
 	m := tablePane(t)
 	for _, c := range []struct {
 		width int
 		want  []string
 	}{
-		{140, []string{"STATUS", "NAME", "TYPE", "GIT", "PROFILE", "LOCATION", "DESCRIPTION"}},
-		{100, []string{"STATUS", "NAME", "TYPE", "GIT", "PROFILE", "LOCATION"}},
-		{80, []string{"STATUS", "NAME", "TYPE", "GIT", "LOCATION"}},
-		{66, []string{"STATUS", "NAME", "GIT", "LOCATION"}},
-		{60, []string{"STATUS", "NAME", "GIT"}},
+		{140, []string{"STATUS", "NAME", "TYPE", "BRANCH", "GIT", "PROFILE", "LOCATION", "DESCRIPTION"}},
+		{100, []string{"STATUS", "NAME", "TYPE", "BRANCH", "GIT", "PROFILE", "LOCATION"}},
+		{80, []string{"STATUS", "NAME", "TYPE", "BRANCH", "GIT", "LOCATION"}},
+		{74, []string{"STATUS", "NAME", "BRANCH", "GIT", "LOCATION"}},
+		{60, []string{"STATUS", "NAME", "BRANCH", "GIT"}},
 	} {
 		v := ansi.Strip(m.View(c.width, 30, true))
 		if got := header(t, v); !slices.Equal(got, c.want) {
@@ -152,6 +176,33 @@ func TestEmptyColumnsAreLeftOut(t *testing.T) {
 	m := New([]secrets.Item{it}, 140, 30).WithGit(g)
 	if got := cell(t, ansi.Strip(m.View(140, 30, true)), "payments dev", "GIT"); got != "checking…" {
 		t.Errorf("GIT before the first check = %q", got)
+	}
+}
+
+// The list spans the pane: with room to spare, a cell its column would cut
+// grows whole, and what is left widens the columns that grow, not GIT.
+func TestTheListFillsThePane(t *testing.T) {
+	m := tablePane(t)
+	for _, width := range []int{180, 220, 260} {
+		v := ansi.Strip(m.View(width, 30, true))
+		lines := strings.Split(v, "\n")
+		h := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, headerMark) })
+		if n := strings.Count(lines[h+1], "─"); n != width-rowIndent {
+			t.Errorf("%d cells: the rule is %d cells, want %d", width, n, width-rowIndent)
+		}
+		if got := cell(t, v, "payments dev", "GIT"); got != "↓ outdated" {
+			t.Errorf("%d cells: GIT = %q", width, got)
+		}
+		if got := strings.Index(lines[h], "PROFILE") - strings.Index(lines[h], "GIT"); got != ansi.StringWidth("↓ outdated")+2 {
+			t.Errorf("%d cells: GIT is fixed at its widest cell, and the gap after it %d: %q", width, got, lines[h])
+		}
+	}
+	const reason = "✕ SSO login expired — log in from the AWS pane"
+	if got := cell(t, ansi.Strip(m.View(220, 30, true)), "stripe", "STATUS"); got != reason {
+		t.Errorf("with room to spare, STATUS is whole: %q", got)
+	}
+	if got := cell(t, ansi.Strip(m.View(180, 30, true)), "stripe", "STATUS"); !strings.HasSuffix(got, "…") || len([]rune(got)) <= 20 {
+		t.Errorf("with some room, STATUS grows past its usual 20 cells, still cut: %q", got)
 	}
 }
 
@@ -218,7 +269,7 @@ func TestALongListScrolls(t *testing.T) {
 		m, _ = m.Update(testkeys.Press("down"), true)
 	}
 	v = view(m)
-	if !strings.Contains(v, "▸ ● ready    s12") || strings.Contains(v, "s00") || !strings.Contains(v, "↑ 1 more") || !strings.Contains(v, "↓ 17 more") {
+	if !strings.Contains(lineWith(t, v, "▸"), " s12 ") || strings.Contains(v, "s00") || !strings.Contains(v, "↑ 1 more") || !strings.Contains(v, "↓ 17 more") {
 		t.Errorf("↓ past the last row scrolls by one:\n%s", v)
 	}
 	m, _ = m.Update(testkeys.Press("up"), true)
@@ -239,5 +290,174 @@ func TestClickSelectsARow(t *testing.T) {
 	}
 	if !strings.HasPrefix(lineWith(t, view(m), "stripe"), " ▸ ") {
 		t.Errorf("the cursor should be on the row clicked:\n%s", view(m))
+	}
+}
+
+// secrets.columns picks the columns and their order. A name den does not
+// have, or one listed twice, is left out, and the name comes first when
+// missing; an empty list is the default one.
+func TestColumnsFollowTheConfig(t *testing.T) {
+	m, _ := tablePaneWith(t, []string{"git", "location", "nope", "git", "status"})
+	v := ansi.Strip(m.View(180, 30, true))
+	if got := header(t, v); !slices.Equal(got, []string{"NAME", "GIT", "LOCATION", "STATUS"}) {
+		t.Errorf("header = %q", got)
+	}
+	if got := cell(t, v, "payments dev", "GIT"); got != "↓ outdated" {
+		t.Errorf("GIT = %q", got)
+	}
+	for _, c := range []struct {
+		names, want []string
+	}{
+		{nil, config.DefaultSecretColumns},
+		{[]string{}, config.DefaultSecretColumns},
+		{[]string{"bogus"}, []string{"name"}},
+		{[]string{"keys", "name", "name", "type"}, []string{"keys", "name", "type"}},
+	} {
+		if got := m.WithColumns(c.names).columns; !slices.Equal(got, c.want) {
+			t.Errorf("WithColumns(%q) = %q, want %q", c.names, got, c.want)
+		}
+	}
+}
+
+// The ⎇ mark of a branch read in place of the working copy shows whatever
+// the columns: in BRANCH, else in GIT, else after the name. Once.
+func TestTheBranchMarkAlwaysShows(t *testing.T) {
+	m, _, _ := branchPane(t)
+	m, _ = viewRotate(t, m)
+	m, _ = press(t, m, "esc")
+	const mark = "⎇ feat/rotate-payments"
+	for _, c := range []struct {
+		cols      []string
+		col, want string
+	}{
+		{nil, "BRANCH", mark},
+		{nil, "GIT", "✓ up to date"},
+		{[]string{"status", "name", "git"}, "GIT", "✓ up to date  " + mark},
+		{[]string{"status", "name", "location"}, "NAME", "payments dev  " + mark},
+	} {
+		v := ansi.Strip(m.WithColumns(c.cols).View(140, 30, true))
+		if got := cell(t, v, "payments dev", c.col); got != c.want {
+			t.Errorf("columns %q: %s = %q, want %q", c.cols, c.col, got, c.want)
+		}
+		if n := strings.Count(v, mark); n != 1 {
+			t.Errorf("columns %q: the mark shows %d times:\n%s", c.cols, n, v)
+		}
+	}
+	v := ansi.Strip(m.View(140, 30, true))
+	if got := cell(t, v, "billing", "BRANCH"); got != "main" {
+		t.Errorf("a working copy's BRANCH is the branch checked out: %q", got)
+	}
+}
+
+// The extra columns: the working copy, its upstream, when it last fetched,
+// who last changed the file, the AWS region and the keys a file opens with.
+func TestTheExtraColumns(t *testing.T) {
+	m, g := tablePaneWith(t, []string{"name", "repo", "upstream", "fetched", "changed", "region", "keys"})
+	v := ansi.Strip(m.View(180, 30, true))
+	for col, want := range map[string]string{"REPO": "infra", "UPSTREAM": "origin/main", "FETCHED": "2h ago",
+		"CHANGED": "5h ago · Anna", "REGION": "eu-central-1", "KEYS": "age, kms"} {
+		if got := cell(t, v, "payments dev", col); got != want {
+			t.Errorf("payments dev: %s = %q, want %q", col, got, want)
+		}
+	}
+	for col, want := range map[string]string{"REPO": "", "FETCHED": "", "CHANGED": "", "REGION": "us-east-1", "KEYS": ""} {
+		if got := cell(t, v, "stripe", col); got != want {
+			t.Errorf("stripe, in no repository: %s = %q, want %q", col, got, want)
+		}
+	}
+
+	st := g.before["/r/infra/secrets/payments-dev.enc.yaml"]
+	st.FetchedAt = time.Time{}
+	g.before["/r/infra/secrets/payments-dev.enc.yaml"] = st
+	m, cmd := m.recheckGit(localCheck)
+	m, _ = drive(t, m, cmd)
+	if got := cell(t, ansi.Strip(m.View(180, 30, true)), "payments dev", "FETCHED"); got != "never" {
+		t.Errorf("a working copy that never fetched: FETCHED = %q", got)
+	}
+
+	// Before the first check, what git will say is pending, and the repo,
+	// which needs no git, is known.
+	g2 := newFakeGit()
+	it := newGitItem("payments dev", "/r/infra/secrets/payments-dev.enc.yaml")
+	g2.repos[it.path] = "/r/infra"
+	m = New([]secrets.Item{it}, 140, 30).WithColumns([]string{"name", "repo", "branch", "upstream", "fetched", "changed"}).WithGit(g2)
+	v = ansi.Strip(m.View(140, 30, true))
+	for col, want := range map[string]string{"REPO": "infra", "BRANCH": "…", "UPSTREAM": "…", "FETCHED": "…", "CHANGED": "…"} {
+		if got := cell(t, v, "payments dev", col); got != want {
+			t.Errorf("before the first check: %s = %q, want %q", col, got, want)
+		}
+	}
+}
+
+// CHANGED follows the branch shown: the working copy's last change, or the
+// last commit of a branch read with b.
+func TestChangedFollowsTheBranchShown(t *testing.T) {
+	m, _, _ := branchPane(t)
+	m = m.WithColumns([]string{"name", "changed", "git"})
+	if v := ansi.Strip(m.View(140, 30, true)); !slices.Contains(header(t, v), "GIT") || slices.Contains(header(t, v), "CHANGED") {
+		t.Errorf("no change known yet: CHANGED is left out:\n%s", v)
+	}
+	m, _ = viewRotate(t, m)
+	m, _ = press(t, m, "esc")
+	if got := cell(t, ansi.Strip(m.View(140, 30, true)), "payments dev", "CHANGED"); got != "3h ago · Ben" {
+		t.Errorf("on feat/rotate-payments: CHANGED = %q, want its last commit", got)
+	}
+}
+
+// The last change costs a git log per file, so the check asks for it only
+// when CHANGED is listed.
+func TestTheLastChangeIsAskedOnlyWhenShown(t *testing.T) {
+	for _, c := range []struct {
+		cols []string
+		want bool
+	}{{nil, false}, {[]string{"name", "changed"}, true}} {
+		_, g := tablePaneWith(t, c.cols)
+		if len(g.files) == 0 {
+			t.Fatal("no check ran")
+		}
+		for _, f := range g.files {
+			if f.Change != c.want {
+				t.Errorf("columns %q: %s asked Change %v", c.cols, f.Path, f.Change)
+			}
+		}
+	}
+}
+
+// A narrow pane gives columns up in one order, whatever their place in
+// secrets.columns: the description, what the extra columns say (fetched,
+// upstream, repo, region, keys, changed), then the profile, the type and the
+// location. Status, name, branch and git stay.
+func TestColumnsGiveWayInAFixedOrder(t *testing.T) {
+	cols := slices.Clone(config.SecretColumns)
+	slices.Reverse(cols)
+	m, _ := tablePaneWith(t, cols)
+	order := []string{"DESCRIPTION", "FETCHED", "UPSTREAM", "REPO", "REGION", "KEYS", "CHANGED", "PROFILE", "TYPE", "LOCATION"}
+	var titles []string
+	for _, k := range cols {
+		titles = append(titles, columns[k].title)
+	}
+	if got := header(t, ansi.Strip(m.View(200, 30, true))); !slices.Equal(got, titles) {
+		t.Fatalf("wide enough for all, in the order listed: %q", got)
+	}
+	for width := 200; width >= 60; width -= 2 {
+		got := header(t, ansi.Strip(m.View(width, 30, true)))
+		// What is left is a tail of order: a column is never given up
+		// before one that comes earlier.
+		kept := 0
+		for _, title := range order {
+			if slices.Contains(got, title) {
+				kept++
+			} else if kept > 0 {
+				t.Errorf("%d cells: %s given up before a column after it in the order: %q", width, title, got)
+			}
+		}
+		for _, title := range []string{"STATUS", "NAME", "BRANCH", "GIT"} {
+			if !slices.Contains(got, title) {
+				t.Errorf("%d cells: %s is never given up: %q", width, title, got)
+			}
+		}
+		if width == 60 && kept != 0 {
+			t.Errorf("60 cells: only what is never given up is left: %q", got)
+		}
 	}
 }

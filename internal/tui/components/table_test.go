@@ -20,7 +20,9 @@ func cellsOf(cols ...Column[[]string]) Table[[]string] {
 
 // A growing column takes what its widest cell needs, up to its Max, and the
 // room left is shared: one that needs less than its share leaves the rest to
-// the others.
+// the others. With room to spare, a column whose cells are cut grows past
+// its Max, and what is left after that goes to the growing columns, so the
+// table spans the pane; a fixed one keeps its width.
 func TestTableLayoutGrowsColumnsAndSharesTheRoom(t *testing.T) {
 	tbl := cellsOf(
 		Column[[]string]{Title: "A", Min: 4, Max: 4},
@@ -32,7 +34,9 @@ func TestTableLayoutGrowsColumnsAndSharesTheRoom(t *testing.T) {
 		width int
 		want  []int
 	}{
-		{100, []int{4, 10, 30}}, // each at what it needs, C at its Max
+		{100, []int{4, 31, 61}}, // C whole at 40, then B and C share the rest; A is fixed
+		{56, []int{4, 10, 38}},  // B whole, C at its Max and past it: its cell is cut
+		{48, []int{4, 10, 30}},  // B whole, C at its Max: nothing to spare
 		{16 + 8, []int{4, 8, 8}},
 		{16 + 20, []int{4, 10, 18}}, // B is full at 10: C takes the rest
 		{10, []int{4, 4, 4}},        // too narrow: nothing to drop, cells are cut
@@ -76,11 +80,43 @@ func TestTableLayoutHidesAnEmptyColumn(t *testing.T) {
 		{Title: "NAME", Min: 6, Max: 6, Cell: func(string) string { return "name" }},
 		{Title: "GIT", Min: 8, Max: 8, HideEmpty: true, Cell: func(r string) string { return red.Render(r) }},
 	}}
-	if got := tbl.Layout(100, []string{"", ""}); !slices.Equal(got, []int{6, 0}) {
+	if got := tbl.Layout(14, []string{"", ""}); !slices.Equal(got, []int{14, 0}) {
 		t.Errorf("every cell empty: Layout = %v, want GIT hidden", got)
 	}
-	if got := tbl.Layout(100, []string{"", "↓ behind"}); !slices.Equal(got, []int{6, 8}) {
+	if got := tbl.Layout(16, []string{"", "↓ behind"}); !slices.Equal(got, []int{6, 8}) {
 		t.Errorf("one cell filled: Layout = %v, want GIT kept", got)
+	}
+}
+
+// The columns laid out span the pane, whatever is dropped or hidden: the
+// growing ones take what is left, and when none is laid out the fixed ones
+// do.
+func TestTableLayoutSpansThePane(t *testing.T) {
+	tbl := cellsOf(
+		Column[[]string]{Title: "FIXED", Min: 6, Max: 6},
+		Column[[]string]{Title: "GROWS", Min: 5, Max: 10, HideEmpty: true},
+	)
+	tbl.Indent = 3
+	sum := func(ws []int) int {
+		n, cols := 0, 0
+		for _, w := range ws {
+			if w > 0 {
+				n, cols = n+w, cols+1
+			}
+		}
+		return n + (cols-1)*2
+	}
+	for _, c := range []struct {
+		rows [][]string
+		want []int
+	}{
+		{[][]string{{"a", "b"}}, []int{6, 69}},
+		{[][]string{{"a", ""}}, []int{77, 0}}, // the growing one is hidden
+	} {
+		got := tbl.Layout(80, c.rows)
+		if !slices.Equal(got, c.want) || sum(got) != 80-tbl.Indent {
+			t.Errorf("rows %q: Layout = %v, want %v spanning 77", c.rows, got, c.want)
+		}
 	}
 }
 
