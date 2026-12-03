@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -350,6 +351,58 @@ func TestUsesAWS(t *testing.T) {
 	}
 }
 
+// Profile names the AWS profile a read uses, "env" for a KMS key read with
+// whatever the environment sets, and nothing for a file AWS has no part in.
+func TestProfile(t *testing.T) {
+	ageHome(t)
+	kms := writeDoc(t, "kms.enc.yaml", kmsDoc, "")
+	for _, tc := range []struct {
+		name string
+		spec config.SOPSSecretSpec
+		want string
+	}{
+		{"kms key, aws_profile", config.SOPSSecretSpec{File: kms, AWSProfile: "dev"}, "dev"},
+		{"kms key, no aws_profile", config.SOPSSecretSpec{File: kms}, "env"},
+		{"age and pgp only", config.SOPSSecretSpec{File: writeDoc(t, "groups.yaml", keyGroupsDoc, "age1x")}, ""},
+	} {
+		if got := New(tc.spec, nil).Profile(); got != tc.want {
+			t.Errorf("%s: Profile = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Region is aws_region, and Keys names the kinds of key the file is
+// encrypted to, as sops names them, in one order.
+func TestRegionAndKeys(t *testing.T) {
+	ageHome(t)
+	kmsAge := writeDoc(t, "both.enc.yaml", "a: ENC[x]\nsops:\n    age:\n        - recipient: {R}\n    kms:\n        - arn: arn:aws:kms:eu-central-1:111122223333:key/abc\n", "age1x")
+	pgpOnly := writeDoc(t, "pgp.enc.yaml", "a: ENC[x]\nsops:\n    pgp:\n        - fp: 85D77543B3D624B63CEA9E6DBC17301B491B3F21\n", "")
+	vault := writeDoc(t, "vault.enc.yaml", "a: ENC[x]\nsops:\n    hc_vault:\n        - vault_address: https://v\n    gcp_kms:\n        - resource_id: projects/p\n    age:\n        - recipient: {R}\n", "age1x")
+	for _, tc := range []struct {
+		name string
+		file string
+		want []string
+	}{
+		{"kms and age", kmsAge, []string{"age", "kms"}},
+		{"pgp only", pgpOnly, []string{"pgp"}},
+		{"key groups", writeDoc(t, "groups.yaml", keyGroupsDoc, "age1x"), []string{"age", "pgp"}},
+		{"backends den cannot check come last", vault, []string{"age", "gcp_kms", "hc_vault"}},
+		{"garbage", writeDoc(t, "garbage.yaml", "- [unclosed", ""), nil},
+		{"no sops metadata", writeDoc(t, "plain.yaml", "a: b\n", ""), nil},
+		{"missing file", filepath.Join(t.TempDir(), "none.yaml"), nil},
+	} {
+		if got := New(config.SOPSSecretSpec{File: tc.file}, nil).Keys(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: Keys = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if got := New(config.SOPSSecretSpec{File: kmsAge, AWSRegion: "eu-central-1"}, nil).Region(); got != "eu-central-1" {
+		t.Errorf("Region = %q", got)
+	}
+	if got := New(config.SOPSSecretSpec{File: kmsAge}, nil).Region(); got != "" {
+		t.Errorf("Region without aws_region = %q, want the profile's (empty)", got)
+	}
+}
+
 func TestProbeNotASopsFile(t *testing.T) {
 	ageHome(t)
 	it := New(config.SOPSSecretSpec{Name: "plain", File: writeDoc(t, "plain.yaml", "db_password: hunter2\n", "")}, nil)
@@ -367,4 +420,64 @@ func mustLookPath(t *testing.T, name string) string {
 	}
 	t.Fatalf("%s is not on PATH", name)
 	return ""
+}
+
+// Another branch's version is parsed from memory, in the format the file's
+// own name picks, exactly as the file on disk would be.
+func TestParseMasterKeysMatchesTheFile(t *testing.T) {
+	r := "age1dy0tdp5dj0wpdlvfy4xsnu7ucwqa2j769sn4md7k5zyq5mcj7c8s2f63w8"
+	for name, doc := range map[string]string{"app.enc.yaml": yamlDoc, "app.json": jsonDoc, "app.env": envDoc, "app.ini": iniDoc, "groups.yaml": keyGroupsDoc, "garbage.yaml": "- [unclosed"} {
+		body := strings.ReplaceAll(doc, "{R}", r)
+		k1, f1, ok1 := readMasterKeys(writeDoc(t, name, doc, r))
+		k2, f2, ok2 := parseMasterKeys("/elsewhere/"+name, []byte(body))
+		if !reflect.DeepEqual(k1, k2) || f1 != f2 || ok1 != ok2 {
+			t.Errorf("%s: file %+v %v %v, bytes %+v %v %v", name, k1, f1, ok1, k2, f2, ok2)
+		}
+	}
+}
+
+const remoteDoc = `a: ENC[x]
+sops:
+    kms:
+        - arn: arn:aws:kms:eu-central-1:111122223333:key/abc
+          role: arn:aws:iam::111122223333:role/sops
+          aws_profile: kms-owner
+    hc_vault:
+        - vault_address: https://vault.acme.com:8200
+          engine_path: transit
+          key_name: payments
+    azure_kv:
+        - vault_url: https://acme.vault.azure.net
+          name: sops-key
+          version: abc
+    gcp_kms:
+        - resource_id: projects/acme/locations/global/keyRings/sops/cryptoKeys/sops-key
+`
+
+func TestRemoteKeysNameWhereSopsAsks(t *testing.T) {
+	keys, found, ok := parseMasterKeys("x.enc.yaml", []byte(remoteDoc))
+	if !ok || !found {
+		t.Fatal("not parsed")
+	}
+	want := []string{
+		"AWS KMS key arn:aws:kms:eu-central-1:111122223333:key/abc, assuming role arn:aws:iam::111122223333:role/sops, with AWS profile kms-owner",
+		"Azure Key Vault key sops-key at https://acme.vault.azure.net",
+		"GCP KMS key projects/acme/locations/global/keyRings/sops/cryptoKeys/sops-key",
+		"Vault key transit/payments at https://vault.acme.com:8200",
+	}
+	if got := keys.remoteKeys(); !reflect.DeepEqual(got, want) {
+		t.Errorf("remoteKeys =\n%q\nwant\n%q", got, want)
+	}
+	if !reflect.DeepEqual(keys.Other, []string{"azure_kv", "gcp_kms", "hc_vault"}) {
+		t.Errorf("the backends den cannot check are still listed: %v", keys.Other)
+	}
+
+	// The flat formats spell the same fields.
+	env := "A=ENC[x]\nsops_hc_vault__list_0__map_vault_address=https://vault.acme.com:8200\n" +
+		"sops_hc_vault__list_0__map_engine_path=transit\nsops_hc_vault__list_0__map_key_name=payments\n" +
+		"sops_kms__list_0__map_arn=arn:aws:kms:eu-central-1:1:key/k\nsops_kms__list_0__map_role=arn:aws:iam::1:role/r\n"
+	keys, _, _ = parseMasterKeys("x.env", []byte(env))
+	if got := keys.remoteKeys(); !reflect.DeepEqual(got, []string{"AWS KMS key arn:aws:kms:eu-central-1:1:key/k, assuming role arn:aws:iam::1:role/r", "Vault key transit/payments at https://vault.acme.com:8200"}) {
+		t.Errorf("dotenv remoteKeys = %q", got)
+	}
 }

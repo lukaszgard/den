@@ -55,6 +55,9 @@ type Model struct {
 	naming   *newForm
 	warnings bool // the warnings pop-up is open
 
+	// columns are the table's, by key (table.go).
+	columns []string
+
 	width, height int
 	now           func() time.Time
 	// light is set once the terminal reported a light background; the zero
@@ -78,7 +81,7 @@ func New(reg *runbook.Registry, ctx context.Context, terminals func(string) int,
 		height:    height,
 		now:       time.Now,
 	}
-	return m.sync()
+	return m.WithColumns(nil).sync()
 }
 
 // sync rebuilds the rows when the registry changed, keeping the cursor on the
@@ -231,7 +234,7 @@ func (m Model) Click(id string) Model {
 	rows := m.filtered()
 	if i, ok := components.ZoneIndex(id, "row"); ok && i < len(rows) && !m.Busy() {
 		m.cursor = i
-		m.offset = scrollOffset(m.offset, m.cursor, m.listRows(), len(rows))
+		m.offset = components.ScrollOffset(m.offset, m.cursor, m.listRows(), len(rows))
 	}
 	return m
 }
@@ -406,7 +409,7 @@ func (m Model) handleListKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m, func() tea.Msg { return msgs.OpenRunbookMsg{Name: name} }
 		}
 	}
-	m.offset = scrollOffset(m.offset, m.cursor, m.listRows(), len(rows))
+	m.offset = components.ScrollOffset(m.offset, m.cursor, m.listRows(), len(rows))
 	return m, nil
 }
 
@@ -418,7 +421,7 @@ func (m Model) handleSearchPaste(text string) Model {
 // fitSearch keeps the cursor and the scroll on the rows the filter left.
 func (m Model) fitSearch() Model {
 	m.cursor = min(m.cursor, max(len(m.filtered())-1, 0))
-	m.offset = scrollOffset(m.offset, m.cursor, m.listRows(), len(m.filtered()))
+	m.offset = components.ScrollOffset(m.offset, m.cursor, m.listRows(), len(m.filtered()))
 	return m
 }
 
@@ -564,16 +567,17 @@ func (m Model) renderList(width, height int, focused bool) string {
 			lines = append(lines, dim.Render("   "+l))
 		}
 	} else {
-		widths := m.layout(width, m.entries)
-		lines = append(lines, header(widths)...)
+		table := m.table()
+		widths := table.Layout(width, m.entries)
+		lines = append(lines, header(table, widths)...)
 		visible := m.listRows()
-		offset := scrollOffset(m.offset, m.cursor, visible, len(rows))
+		offset := components.ScrollOffset(m.offset, m.cursor, visible, len(rows))
 		end := min(offset+max(visible-2, 1), len(rows))
 		if offset > 0 {
 			lines = append(lines, dim.Render(fmt.Sprintf("   ↑ %d more", offset)))
 		}
 		for i := offset; i < end; i++ {
-			lines = append(lines, components.Zone(components.ZoneID("row", i), m.tableRow(rows[i], i == m.cursor, focused, widths)))
+			lines = append(lines, components.Zone(components.ZoneID("row", i), m.tableRow(table, rows[i], i == m.cursor, focused, widths)))
 		}
 		if end < len(rows) {
 			lines = append(lines, dim.Render(fmt.Sprintf("   ↓ %d more", len(rows)-end)))
@@ -594,19 +598,6 @@ func (m Model) renderList(width, height int, focused bool) string {
 		lines = lines[:max(height-len(footer), 0)]
 	}
 	return strings.Join(append(lines, footer...), "\n")
-}
-
-// scrollOffset keeps the cursor inside a window of visible rows, two of which
-// are kept for the "more" markers, moving it as little as possible.
-func scrollOffset(offset, cursor, visible, total int) int {
-	inner := max(visible-2, 1)
-	if cursor < offset {
-		offset = cursor
-	}
-	if cursor >= offset+inner {
-		offset = cursor - inner + 1
-	}
-	return max(min(offset, total-inner), 0)
 }
 
 func (m Model) title(width int) string {

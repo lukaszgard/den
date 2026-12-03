@@ -13,6 +13,7 @@ A file encrypted with sops (with an AWS KMS, age or PGP key), opened in the Secr
 - Edit the file in `$EDITOR` and come back to the new values; closing without changes says so.
 - See whether the file can be opened before you try: den checks that one of the keys it is encrypted to is usable here, without decrypting it.
 - For a file in a git working copy, see whether a teammate pushed a newer version (`↓ outdated`), or whether your own change is `not committed` or `not pushed`; fetch with `f` and fast-forward with `u`.
+- Read the file as another branch has it, a teammate's pull request say, with nothing checked out: `b` lists the branches that change it, and the keys the branch added, changed or removed against the base branch are marked.
 - Keys: press `h` in the Secrets panel.
 
 ## Before you start
@@ -30,8 +31,8 @@ An entry of `secrets.sops`; the keys every secret has are in Secrets.
 - `file` (required): the encrypted file; `~` is expanded.
 - `aws_profile`: exported as `AWS_PROFILE`, for a KMS key; without it sops uses your environment.
 - `aws_region`: exported as `AWS_REGION`.
-- `git.branch`: compare the file with this branch's upstream, and update from it, whatever branch is checked out; the branch checked out when empty.
-- `git.check`: `false` shows no git state and offers no `f` or `u` for this file.
+- `git.branch`: compare the file with this branch's upstream, and update from it, whatever branch is checked out; the branch checked out when empty. Other branches (`b`) are marked against it too.
+- `git.check`: `false` shows no git state and offers no `f`, `u` or `b` for this file.
 
 A file in a git working copy needs no `git:` block: den finds the repository, the branch and its upstream by itself.
 
@@ -93,10 +94,18 @@ secrets:
 
 ## Usage
 
-1. Open the Secrets panel: a file in a git working copy shows its state beside `ready`, worked out from what your clone last fetched, and the details box says when that was.
+1. Open the Secrets panel: a file in a git working copy shows its state in the GIT column, worked out from what your clone last fetched, and the details box says when that was.
 2. Press `f` to fetch the file's upstream and check again; den never fetches on its own.
 3. On a file marked `↓ outdated`, press `u`: den fetches, then asks before it fast-forwards the branch.
 4. Press `y`: the branch moves forward, every secret is checked again, and an open file shows the new values.
+
+To see what a pull request does to a secret, without checking its branch out:
+
+1. Select the file and press `b`: the picker lists the branches of its remote that change it, as your clone last fetched them.
+2. Press `f` to fetch every branch of the remote; `s` lists the branches that leave the file alone too, and `/` filters them.
+3. Press `enter` on a branch: den reads the file from git, decrypts it and the base branch's version, and marks each key: `+` added, `~` changed, `−` removed.
+4. Press `a`: a changed key shows the base's value, an arrow and the branch's, with the part that differs lit up; `d` keeps only the marked keys.
+5. Press `b`, then `enter` on `working copy`, to go back to your own file.
 
 ## Limitations
 
@@ -106,6 +115,10 @@ secrets:
 - `u` only fast-forwards the branch checked out: den never merges, rebases, stashes, commits or pushes, and a file changed both here and upstream is left to you.
 - `up to date` is as fresh as the last fetch, whoever made it: den, your shell or your editor.
 - sops rewrites `lastmodified` and `mac` on every save, so saving without changing a value still makes the file `not committed`.
+- `b` lists the remote-tracking branches of the file's upstream remote only, `origin` when it has none: no local branches and no pull requests from forks.
+- A branch's version is read-only: `e` and `u` act on the working copy, so they refuse while a branch is shown.
+- The base the marks compare with is the upstream of `git.branch`, else the branch `origin/HEAD` points at, else `origin/main`, `origin/master`, else the file's own upstream; a change the base made since the branch left it is marked too.
+- The branch shown lasts the session, per secret; a config reload goes back to the working copy.
 
 ## When it goes wrong
 
@@ -115,6 +128,10 @@ secrets:
 - `check failed`: the fetch failed, and the details box shows git's last line; a VPN that is down or an SSH key that needs a passphrase are the usual causes. Fix it and press `f`.
 - `diverged`: the file changed both in your clone and upstream, and an encrypted file cannot be merged; take the upstream version in git and make your change again with `e`.
 - `not updated: you are on feature/x; switch to main to update`: `git.branch` names a branch other than the one checked out.
+- `names keys origin/main does not`: on that branch the file is encrypted to a key the base does not name (a new KMS key or role, a Vault address, an Azure vault), and sops would use your credentials with it; answer `n` unless you trust the change.
+- `is gone, merged or deleted`: the branch shown is no longer on the remote; den shows the working copy again.
+- `is not on origin/…`: that branch does not have the file, because it predates the file or deletes it.
+- `no base branch`: your clone has no `origin/HEAD`, `origin/main` or `origin/master`; press `f` in the picker, or set `git.branch`.
 
 ## See also
 

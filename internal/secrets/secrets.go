@@ -84,6 +84,26 @@ type AWSUser interface {
 	UsesAWS() bool
 }
 
+// Profiled is implemented by items read with someone's credentials: Profile
+// names whose, for the list (an AWS profile, a Vault address, "env" for what
+// the environment holds), and is "" for none. It never returns a credential.
+type Profiled interface {
+	Profile() string
+}
+
+// Regioned is implemented by items read in an AWS region set in den.yaml:
+// Region is that region, for the list, and "" when the profile's is used.
+type Regioned interface {
+	Region() string
+}
+
+// Keyed is implemented by items opened with keys of their own: Keys names
+// their kinds, for the list (kms, age; a password, a key file), never a key
+// itself. nil when they are not known.
+type Keyed interface {
+	Keys() []string
+}
+
 // Detail is a non-secret label/value pair shown for the selected item.
 type Detail struct {
 	Label string
@@ -168,4 +188,16 @@ type LoginCommander interface {
 // overrides from den.yaml, zero when there are none.
 type GitTracked interface {
 	GitFile() (path string, spec config.SecretGitSpec)
+}
+
+// GitVersioned is implemented by GitTracked items that can be read as
+// another git branch has the file: blob is that version's content, read
+// from git with nothing checked out. ProbeBlob is Probe of it, ReadBlob is
+// Read, and KeysAdded names the keys blob would send sops to that base does
+// not (base is nil when the base branch lacks the file): whoever pushed the
+// branch chose them, so the pane asks before decrypting.
+type GitVersioned interface {
+	ProbeBlob(blob []byte) Status
+	ReadBlob(ctx context.Context, blob []byte) ([]Field, error)
+	KeysAdded(base, blob []byte) []string
 }

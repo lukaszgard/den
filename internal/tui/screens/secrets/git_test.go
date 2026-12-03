@@ -26,6 +26,10 @@ type gitItem struct {
 	spec  config.SecretGitSpec
 	reads *int
 	edits *int
+	// Another branch's version: decrypts counts ReadBlob, keys is what
+	// KeysAdded says of each version, by its content.
+	decrypts *int
+	keys     map[string][]string
 }
 
 func (g gitItem) GitFile() (string, config.SecretGitSpec) { return g.path, g.spec }
@@ -33,13 +37,25 @@ func (g gitItem) Read(context.Context) ([]secrets.Field, error) {
 	*g.reads++
 	return g.fields, nil
 }
-func (g gitItem) EditCmd() *exec.Cmd           { *g.edits++; return exec.Command("true") }
-func (gitItem) EditResult(error) (bool, error) { return true, nil }
-func (g gitItem) Location() string             { return g.path }
-func (g gitItem) Details() []secrets.Detail    { return []secrets.Detail{{Label: "File", Value: g.path}} }
+func (g gitItem) ProbeBlob(blob []byte) secrets.Status {
+	if strings.Contains(string(blob), "someone-else") {
+		return secrets.Status{Reason: "no age key for age1someone…else"}
+	}
+	return secrets.Status{Ready: true}
+}
+func (g gitItem) ReadBlob(_ context.Context, blob []byte) ([]secrets.Field, error) {
+	*g.decrypts++
+	return secrets.FlattenJSON(blob)
+}
+func (g gitItem) KeysAdded(_, blob []byte) []string { return g.keys[string(blob)] }
+func (g gitItem) EditCmd() *exec.Cmd                { *g.edits++; return exec.Command("true") }
+func (gitItem) EditResult(error) (bool, error)      { return true, nil }
+func (g gitItem) Location() string                  { return g.path }
+func (g gitItem) Details() []secrets.Detail         { return []secrets.Detail{{Label: "File", Value: g.path}} }
 func newGitItem(name, path string) gitItem {
 	return gitItem{fakeItem: fakeItem{name: name, status: secrets.Status{Ready: true},
-		fields: []secrets.Field{{Key: "password", Value: "hunter2"}}}, path: path, reads: new(int), edits: new(int)}
+		fields: []secrets.Field{{Key: "password", Value: "hunter2"}}}, path: path, reads: new(int), edits: new(int),
+		decrypts: new(int), keys: map[string][]string{}}
 }
 
 // fakeGit stands for git: what Check says of each file before and after its
@@ -54,18 +70,82 @@ type fakeGit struct {
 	fetched map[string]bool
 	fetches []string // repositories fetched, in order
 	checks  int
+	files   []gitfile.File // what the checks were asked about
 	ffs     int
+
+	// The remote's branches as the clone has them, then once FetchAll ran
+	// (when set); the base BaseRef names; blobs by object id.
+	branches    []gitfile.Branch
+	afterAll    []gitfile.Branch
+	base        string
+	blobs       map[string][]byte
+	fetchAllErr error
+	allFetched  bool
+	fetchAlls   int
+	blobReads   int
 }
 
 func newFakeGit() *fakeGit {
 	return &fakeGit{repos: map[string]string{}, before: map[string]gitfile.FileState{},
-		after: map[string]gitfile.FileState{}, fetched: map[string]bool{}}
+		after: map[string]gitfile.FileState{}, fetched: map[string]bool{}, blobs: map[string][]byte{},
+		base: "refs/remotes/origin/main"}
+}
+
+func (f *fakeGit) BaseRef(context.Context, string, string, string, string) (string, error) {
+	return f.base, nil
+}
+
+func (f *fakeGit) Branches(_ context.Context, _, _, _, base string) (gitfile.Branch, []gitfile.Branch, error) {
+	list := f.branches
+	if f.allFetched && f.afterAll != nil {
+		list = f.afterAll
+	}
+	var b gitfile.Branch
+	for _, br := range list {
+		if br.Ref == base {
+			b = br
+		}
+	}
+	out := make([]gitfile.Branch, len(list))
+	for i, br := range list {
+		br.Changed = br.Blob != b.Blob
+		out[i] = br
+	}
+	return b, out, nil
+}
+
+func (f *fakeGit) FetchAll(context.Context, string, string) error {
+	f.fetchAlls++
+	if f.fetchAllErr != nil {
+		return f.fetchAllErr
+	}
+	f.allFetched = true
+	return nil
+}
+
+func (f *fakeGit) ReadBlob(_ context.Context, _, oid string) ([]byte, error) {
+	f.blobReads++
+	b, ok := f.blobs[oid]
+	if !ok {
+		return nil, errors.New("git cat-file: no such object " + oid)
+	}
+	return b, nil
+}
+
+func (f *fakeGit) LastChange(_ context.Context, _, _, oid, _ string) (gitfile.Commit, int, error) {
+	for _, b := range append(f.branches, f.afterAll...) {
+		if b.OID == oid && b.Subject != "" {
+			return gitfile.Commit{Short: oid, Subject: b.Subject, Author: b.Author, When: b.When}, 1, nil
+		}
+	}
+	return gitfile.Commit{}, 0, nil
 }
 
 func (f *fakeGit) Repo(file string) string { return f.repos[file] }
 
 func (f *fakeGit) Check(_ context.Context, repo string, files []gitfile.File) []gitfile.FileState {
 	f.checks++
+	f.files = append(f.files, files...)
 	out := make([]gitfile.FileState, len(files))
 	for i, file := range files {
 		st, ok := f.after[file.Path]
@@ -176,14 +256,14 @@ func TestGitBadgeAndDetails(t *testing.T) {
 	g.before["/r/infra/secrets/payments-dev.enc.yaml"] = outdatedState()
 	m, _ := gitPane(t, g)
 	v := view(m)
-	if l := lineWith(t, v, "payments dev"); !strings.Contains(l, "ready") || !strings.HasSuffix(l, "↓ outdated") {
-		t.Errorf("readiness and freshness are apart: %q", l)
+	if st, git := cell(t, v, "payments dev", "STATUS"), cell(t, v, "payments dev", "GIT"); st != "● ready" || git != "↓ outdated" {
+		t.Errorf("readiness and freshness are apart: status %q, git %q", st, git)
 	}
 	if l := lineWith(t, v, "local env"); strings.Contains(l, "outdated") || strings.Contains(l, "up to date") || strings.Contains(l, "not in git") {
 		t.Errorf("a file in no repository has no badge: %q", l)
 	}
-	if l := lineWith(t, v, "billing"); !strings.HasSuffix(l, "✓ up to date") {
-		t.Errorf("billing: %q", l)
+	if git := cell(t, v, "billing", "GIT"); git != "✓ up to date" {
+		t.Errorf("billing: %q", git)
 	}
 	for _, want := range []string{"infra · main → origin/main · fetched 2h ago", "2 newer commits · a1b2c3d rotate stripe key (Anna, 3h ago)", "f: fetch", "u: update"} {
 		if !strings.Contains(v, want) {
@@ -228,8 +308,8 @@ func TestFetchKeyFetchesOnlyTheSelectedRepository(t *testing.T) {
 	if len(flashes) != 2 || flashes[0] != "fetching infra…" || flashes[1] != "payments dev: origin/main has a newer version (2 commits)" {
 		t.Errorf("flashes = %q", flashes)
 	}
-	if !strings.HasSuffix(lineWith(t, view(m), "payments dev"), "↓ outdated") {
-		t.Error("the badge must follow the fetch")
+	if git := cell(t, view(m), "payments dev", "GIT"); git != "↓ outdated" {
+		t.Errorf("the badge must follow the fetch: %q", git)
 	}
 }
 
@@ -242,8 +322,8 @@ func TestFetchFailureLeavesTheSecretReady(t *testing.T) {
 		t.Errorf("flashes = %q", flashes)
 	}
 	v := view(m)
-	if l := lineWith(t, v, "payments dev"); !strings.Contains(l, "ready") || !strings.HasSuffix(l, "! check failed") {
-		t.Errorf("row = %q", l)
+	if st, git := cell(t, v, "payments dev", "STATUS"), cell(t, v, "payments dev", "GIT"); st != "● ready" || git != "! check failed" {
+		t.Errorf("status %q, git %q", st, git)
 	}
 	if !strings.Contains(v, "Error        git fetch: ssh: connect to host") {
 		t.Errorf("the details box must show git's line:\n%s", v)
@@ -361,7 +441,7 @@ func TestEditIsCheckedAgain(t *testing.T) {
 	g.before["/r/infra/secrets/payments-dev.enc.yaml"] = inRepo(gitfile.NotCommitted)
 	m, cmd := m.Update(editedMsg{name: "payments dev"}, true)
 	m, _ = drive(t, m, cmd)
-	if g.checks != before+2 || !strings.HasSuffix(lineWith(t, view(m), "payments dev"), "✎ not committed") {
+	if g.checks != before+2 || cell(t, view(m), "payments dev", "GIT") != "✎ not committed" {
 		t.Errorf("checks %d → %d; a save must be checked again:\n%s", before, g.checks, view(m))
 	}
 }
@@ -411,7 +491,7 @@ func TestGitPassOfAReplacedPaneIgnored(t *testing.T) {
 	g2.before["/r/infra/secrets/payments-dev.enc.yaml"] = outdatedState()
 	fresh, _ := gitPane(t, g2)
 	fresh, _ = fresh.Update(stale, true)
-	if !strings.HasSuffix(lineWith(t, view(fresh), "payments dev"), "↓ outdated") {
+	if cell(t, view(fresh), "payments dev", "GIT") != "↓ outdated" {
 		t.Error("a pass of the replaced pane changed the new pane's states")
 	}
 }
@@ -435,7 +515,7 @@ func TestUntrackedFileOffersNoUpdate(t *testing.T) {
 	g.before["/r/infra/secrets/payments-dev.enc.yaml"] = gitfile.FileState{State: gitfile.NotTracked, Repo: "/r/infra", Name: "infra"}
 	m, _ := gitPane(t, g)
 	v := view(m)
-	if !strings.HasSuffix(lineWith(t, v, "payments dev"), "not in git") || strings.Contains(v, "u: update") {
+	if cell(t, v, "payments dev", "GIT") != "not in git" || strings.Contains(v, "u: update") {
 		t.Errorf("an untracked file:\n%s", v)
 	}
 }

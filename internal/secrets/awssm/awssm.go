@@ -39,9 +39,11 @@ type Item struct {
 }
 
 var (
-	_ secrets.Item    = (*Item)(nil)
-	_ secrets.Viewer  = (*Item)(nil)
-	_ secrets.AWSUser = (*Item)(nil)
+	_ secrets.Item     = (*Item)(nil)
+	_ secrets.Viewer   = (*Item)(nil)
+	_ secrets.AWSUser  = (*Item)(nil)
+	_ secrets.Profiled = (*Item)(nil)
+	_ secrets.Regioned = (*Item)(nil)
 )
 
 // New builds an item from its config entry. aws is the config's shared view
@@ -97,6 +99,17 @@ func (it *Item) Probe() secrets.Status {
 
 // UsesAWS is always true: every read goes through aws_profile's login.
 func (it *Item) UsesAWS() bool { return true }
+
+// Profile is aws_profile, or "env" for the profile the environment sets.
+func (it *Item) Profile() string {
+	if it.spec.AWSProfile == "" {
+		return "env"
+	}
+	return it.spec.AWSProfile
+}
+
+// Region is aws_region; "" leaves it to the profile.
+func (it *Item) Region() string { return it.spec.AWSRegion }
 
 // Read fetches the secret. A JSON object or array is flattened like a sops
 // file; anything else is a single "value" row.

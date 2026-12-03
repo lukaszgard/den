@@ -93,6 +93,25 @@ func calls(t *testing.T, logDir string) (args, stdin []string) {
 
 func field(k, v string) secrets.Field { return secrets.Field{Key: k, Value: v} }
 
+// Keys says what opens the database, for the list: never the password or
+// the key file's path.
+func TestKeys(t *testing.T) {
+	for _, tc := range []struct {
+		spec config.KeePassXCSecretSpec
+		want []string
+	}{
+		{config.KeePassXCSecretSpec{}, []string{"password"}},
+		{config.KeePassXCSecretSpec{KeyFile: "~/k.keyx"}, []string{"password", "key file"}},
+		{config.KeePassXCSecretSpec{KeyFile: "~/k.keyx", NoPassword: true}, []string{"key file"}},
+	} {
+		tc.spec.Name, tc.spec.Database = "k", "~/team.kdbx"
+		var it secrets.Item = New(tc.spec)
+		if k, ok := it.(secrets.Keyed); !ok || !reflect.DeepEqual(k.Keys(), tc.want) {
+			t.Errorf("key_file %q, no_password %v: Keys should be %q", tc.spec.KeyFile, tc.spec.NoPassword, tc.want)
+		}
+	}
+}
+
 func TestReadWithPasswordOneCall(t *testing.T) {
 	cli, logDir := fakeCLI(t)
 	it := New(config.KeePassXCSecretSpec{Name: "j", Database: database(t), Entry: "CI/Jenkins", CLIPath: cli, TOTP: true})

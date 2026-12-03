@@ -253,7 +253,7 @@ func TestValueTagFitsTheRow(t *testing.T) {
 	}
 
 	m = search(t, openItem(t, autoItem(false)), "hunter")
-	val, tag := m.valueCell(0, m.fields[0], 12)
+	val, tag := m.valueCell(0, 0, 12)
 	if got := ansi.Strip(val + tag); got != mask+"   …" {
 		t.Errorf("narrow cell = %q, want the mask and a cut tag", got)
 	}
@@ -311,7 +311,8 @@ func TestListSearchLightsUpTheBox(t *testing.T) {
 	m, _ = m.Update(testkeys.Press("esc"), true)
 	m, _ = m.Update(testkeys.Press("/"), true)
 	m = typeText(m, "ENC") // in the location, /x/billing.enc.yaml, and in enc-ops
-	if v := m.View(100, 30, true); strings.Count(v, components.MatchStyle.Render("enc")) != 1 {
+	// Twice: in the list's LOCATION column and in the box's File row.
+	if v := m.View(100, 30, true); strings.Count(v, components.MatchStyle.Render("enc")) != 2 {
 		t.Errorf("the location should light up, and not a detail the filter did not read:\n%q", v)
 	}
 }

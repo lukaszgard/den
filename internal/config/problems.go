@@ -375,7 +375,7 @@ func editDistance(a, b string) int {
 }
 
 // settingWarnings are values den ignores without failing: panel names it does
-// not have, and a log level it does not know.
+// not have, table columns it ignores, and a log level it does not know.
 func settingWarnings(cfg *Config, root *yaml.Node) Problems {
 	var ps Problems
 	for _, key := range []string{"menu_order", "disabled_panes"} {
@@ -400,10 +400,72 @@ func settingWarnings(cfg *Config, root *yaml.Node) Problems {
 			ps = append(ps, p)
 		}
 	}
+	if s := cfg.Secrets; s != nil {
+		ps = append(ps, columnWarnings("secrets.columns", s.Columns, SecretColumns, root)...)
+	}
+	if r := cfg.Runbooks; r != nil {
+		ps = append(ps, columnWarnings("runbooks.columns", r.Columns, RunbookColumns, root)...)
+	}
 	if l := cfg.Logs; l != nil && l.Level != "" && !slices.Contains(logLevels, strings.ToLower(l.Level)) {
 		ps = append(ps, Problem{
 			Severity: SeverityWarning, Line: lineAt(root, "logs.level"), Key: "logs.level", Code: "log-level",
 			Msg: fmt.Sprintf("logs.level: %q is not a level (trace, debug, info, warn or error), info is used", l.Level),
+		})
+	}
+	return ps
+}
+
+// ResolveColumns are the columns a table shows for names, its columns list
+// in den.yaml: defaults when the list is empty, without the names known does
+// not have or that come twice, and with name first when it is missing: a
+// row nobody can tell apart is no use. columnWarnings tells of every name
+// left out, by these same rules.
+func ResolveColumns(names, known, defaults []string) []string {
+	if len(names) == 0 {
+		return slices.Clone(defaults)
+	}
+	var out []string
+	for _, name := range names {
+		if slices.Contains(known, name) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	if !slices.Contains(out, "name") {
+		out = append([]string{"name"}, out...)
+	}
+	return out
+}
+
+// columnWarnings are what a table ignores in its columns list, at key
+// (secrets.columns): a column it does not have, one listed twice, and the
+// name left out, which it shows anyway (ResolveColumns).
+func columnWarnings(key string, cols, known []string, root *yaml.Node) Problems {
+	var ps Problems
+	seen := map[string]bool{}
+	for i, name := range cols {
+		at := fmt.Sprintf("%s[%d]", key, i)
+		p := Problem{Severity: SeverityWarning, Line: lineAt(root, at), Key: at}
+		switch {
+		case !slices.Contains(known, name):
+			p.Code, p.Msg = "unknown-column", fmt.Sprintf("%s: unknown column %q, ignored", key, name)
+			if s := suggest(name, known); s != "" {
+				p.Hint = fmt.Sprintf("did you mean %q?", s)
+			} else {
+				p.Hint = "columns: " + strings.Join(known, ", ")
+			}
+		case seen[name]:
+			p.Code, p.Msg = "duplicate-column", fmt.Sprintf("%s: %q is listed twice, the second is ignored", key, name)
+		default:
+			seen[name] = true
+			continue
+		}
+		ps = append(ps, p)
+	}
+	if len(cols) > 0 && !seen["name"] {
+		ps = append(ps, Problem{
+			Severity: SeverityWarning, Line: lineAt(root, key), Key: key, Code: "name-column",
+			Msg:  key + ": name is not listed, but it is always shown",
+			Hint: "it comes first; list it to put it elsewhere",
 		})
 	}
 	return ps

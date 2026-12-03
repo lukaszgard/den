@@ -141,9 +141,24 @@ type SecretsConfig struct {
 	// View is how secrets with nested values open, unless one sets its own.
 	View string `yaml:"view,omitempty" jsonschema:"enum=tree,enum=flat"` // tree (default) | flat
 
+	// Columns are the Secrets list's columns, in this order. Empty: status,
+	// name, type, branch, git, profile, location, description. name is always
+	// shown, first when left out. A narrow pane gives columns up in a fixed
+	// order, whatever their place here: description first, location last.
+	Columns []string `yaml:"columns,omitempty" jsonschema:"enum=status,enum=name,enum=type,enum=branch,enum=git,enum=repo,enum=upstream,enum=profile,enum=region,enum=keys,enum=location,enum=description,enum=fetched,enum=changed"`
+
 	// Other catches provider groups den does not support yet (aws_ssm:, ...), so validation can name them instead of ignoring them silently.
 	Other map[string]any `yaml:",inline"`
 }
+
+// SecretColumns are the columns secrets.columns can name, in the order the
+// schema lists them.
+var SecretColumns = []string{"status", "name", "type", "branch", "git", "repo", "upstream", "profile",
+	"region", "keys", "location", "description", "fetched", "changed"}
+
+// DefaultSecretColumns are the Secrets list's columns when secrets.columns
+// is empty.
+var DefaultSecretColumns = []string{"status", "name", "type", "branch", "git", "profile", "location", "description"}
 
 // Spec returns the entry called name, whichever provider's group it is in, or
 // nil when there is none. Names are unique across groups.
@@ -356,7 +371,21 @@ type RunbooksConfig struct {
 	// how long an unfinished one is kept, and what happens to a request once
 	// its runbook is created.
 	Drafts *RunbookDrafts `yaml:"drafts,omitempty"`
+	// Columns are the Runbooks table's columns, in this order. Empty: status,
+	// name, type, description, env, last_run, runs, terminals. name is always
+	// shown, first when left out. A narrow pane gives columns up in a fixed
+	// order, whatever their place here: runs first, type last.
+	Columns []string `yaml:"columns,omitempty" jsonschema:"enum=status,enum=name,enum=type,enum=description,enum=env,enum=last_run,enum=runs,enum=terminals,enum=source,enum=region,enum=params,enum=location"`
 }
+
+// RunbookColumns are the columns runbooks.columns can name, in the order the
+// schema lists them.
+var RunbookColumns = []string{"status", "name", "type", "description", "env", "last_run", "runs", "terminals",
+	"source", "region", "params", "location"}
+
+// DefaultRunbookColumns are the Runbooks table's columns when
+// runbooks.columns is empty.
+var DefaultRunbookColumns = []string{"status", "name", "type", "description", "env", "last_run", "runs", "terminals"}
 
 // RunbookDrafts says how long den keeps what was typed for an agent. Drafts
 // stay on this machine, in den's state folder: a request may hold secrets.

@@ -996,7 +996,7 @@ func (v View) historyBody(rows int) string {
 	if more {
 		visible = list
 	}
-	offset := scrollOffset(0, v.histCursor, visible, len(v.history))
+	offset := components.ScrollOffset(0, v.histCursor, visible, len(v.history))
 	end := min(offset+max(visible-2, 1), len(v.history))
 	var lines []string
 	if offset > 0 {

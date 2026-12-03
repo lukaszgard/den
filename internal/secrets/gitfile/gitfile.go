@@ -87,6 +87,9 @@ func (s State) String() string {
 type File struct {
 	Path   string
 	Branch string
+	// Change asks for the newest commit on HEAD that changed the file
+	// (FileState.Change): one more git log per file, so only when shown.
+	Change bool
 }
 
 // Commit is the summary of one commit.
@@ -127,6 +130,8 @@ type FileState struct {
 	BranchAhead  int // local commits of any file: none, or no fast-forward
 
 	FetchedAt time.Time // when the repository last fetched; zero when never
+
+	Change Commit // the newest commit on HEAD that changed the file, when File.Change asked
 }
 
 // Refusal says why FastForward will not update the file, or "" when it can.
@@ -320,7 +325,23 @@ func (g Git) Check(ctx context.Context, repo string, files []File) []FileState {
 	for _, k := range groups {
 		g.compare(ctx, info.top, k.ref, k.named, byRef[k], out, dirty)
 	}
+	for _, i := range tracked {
+		if files[i].Change && head != "" {
+			// Only the list's CHANGED column reads it: a failure leaves it
+			// blank rather than marking a fine file check failed.
+			out[i].Change, _ = g.lastCommit(ctx, info.top, out[i].Path)
+		}
+	}
 	return out
+}
+
+// lastCommit is the newest commit on HEAD that changed path.
+func (g Git) lastCommit(ctx context.Context, top, path string) (Commit, error) {
+	out, err := g.runner().Run(ctx, "-C", top, "log", "-1", "--format="+commitFormat, "HEAD", "--", path)
+	if err != nil {
+		return Commit{}, err
+	}
+	return parseCommit(strings.TrimRight(string(out), "\n")), nil
 }
 
 // trackedPath is file's path in its repository, or "" when git does not track it.
@@ -551,7 +572,7 @@ func (g Git) newer(ctx context.Context, top, head, up, path string) (int, Commit
 	if head != "" {
 		rng = head + ".." + up
 	}
-	out, err := g.runner().Run(ctx, "-C", top, "log", "--format=%h%x00%s%x00%an%x00%ct", rng, "--", path)
+	out, err := g.runner().Run(ctx, "-C", top, "log", "--format="+commitFormat, rng, "--", path)
 	if err != nil {
 		return 0, Commit{}, err
 	}
@@ -560,14 +581,25 @@ func (g Git) newer(ctx context.Context, top, head, up, path string) (int, Commit
 		// Changed by a merge alone, which log leaves out without -m.
 		return 0, Commit{}, nil
 	}
+	return len(lines), parseCommit(lines[0]), nil
+}
+
+// commitFormat is the git log format parseCommit reads: the short hash, the
+// subject, the author and the commit time, apart by NULs.
+const commitFormat = "%h%x00%s%x00%an%x00%ct"
+
+// parseCommit reads one line of commitFormat; a zero Commit when it is not
+// one (no commit at all). The subject and the author are made printable:
+// whoever wrote the commit chose them.
+func parseCommit(line string) Commit {
 	var c Commit
-	if p := strings.Split(lines[0], "\x00"); len(p) == 4 {
-		c.Short, c.Subject, c.Author = p[0], p[1], p[2]
+	if p := strings.Split(line, "\x00"); len(p) == 4 {
+		c.Short, c.Subject, c.Author = p[0], printable(p[1]), printable(p[2])
 		if sec, err := strconv.ParseInt(p[3], 10, 64); err == nil {
 			c.When = time.Unix(sec, 0)
 		}
 	}
-	return len(lines), c, nil
+	return c
 }
 
 // blobs maps each of paths to its blob in commit; a path the commit lacks

@@ -31,9 +31,11 @@ var parityNotEnforced = map[string]string{
 // parityWarningOnly are the enums whose wrong value is a warning, not an
 // error: den has always ignored the value and used the default.
 var parityWarningOnly = map[string]string{
-	"LogsConfig.level":      "an unknown level is a warning, info is used",
-	"root.menu_order[]":     "an unknown panel is a warning, ignored",
-	"root.disabled_panes[]": "an unknown panel is a warning, ignored",
+	"LogsConfig.level":         "an unknown level is a warning, info is used",
+	"root.menu_order[]":        "an unknown panel is a warning, ignored",
+	"root.disabled_panes[]":    "an unknown panel is a warning, ignored",
+	"SecretsConfig.columns[]":  "an unknown column is a warning, ignored",
+	"RunbooksConfig.columns[]": "an unknown column is a warning, ignored",
 }
 
 // paritySite is one enum or required key the base config has, to break.

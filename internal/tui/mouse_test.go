@@ -238,11 +238,13 @@ func TestClickingASecret(t *testing.T) {
 	}
 	h := configHarness(t, cfg)
 	h.openPane(paneSecrets)
-	if strings.Contains(plain(h.m), "/acme/db") {
+	// The box's Secret row: the list's LOCATION column has both IDs.
+	box := "Secret       /acme/db"
+	if strings.Contains(plain(h.m), box) {
 		t.Fatal("the box shows the second secret before it is selected")
 	}
 	h.clickText("db password")
-	if !strings.Contains(plain(h.m), "/acme/db") || h.m.leftFocused {
+	if !strings.Contains(plain(h.m), box) || h.m.leftFocused {
 		t.Fatalf("a click should select db password, whose details the box shows, and focus the panel:\n%s", plain(h.m))
 	}
 }

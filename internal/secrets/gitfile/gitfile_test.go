@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lukaszgard/den/internal/leakcheck"
 )
@@ -160,6 +161,34 @@ func TestOutdatedFileFastForwards(t *testing.T) {
 	}
 	if st := mine.check(secret, ""); st.State != UpToDate {
 		t.Errorf("after the update: %v", st.State)
+	}
+}
+
+// Change is the newest commit on HEAD that changed the file, whatever came
+// after it to other files, and only when asked: it costs a git log a file.
+func TestChangeIsTheLastCommitOfTheFile(t *testing.T) {
+	_, teammate, mine := setup(t)
+	mine.write(secret, "password: two\n")
+	mine.git("add", "-A")
+	mine.git("-c", "user.name=Ben", "commit", "-q", "-m", "rotate\x1b[31m here")
+	mine.write("other.txt", "b\n")
+	mine.commit("unrelated, newer")
+	teammate.push(secret, "password: three\n", "not fetched, not on HEAD")
+	mine.git("fetch", "-q")
+
+	if st := mine.check(secret, ""); st.Change != (Commit{}) {
+		t.Errorf("not asked: Change = %+v", st.Change)
+	}
+	st := Git{}.Check(context.Background(), mine.dir, []File{{Path: mine.path(secret), Change: true}, {Path: mine.path("other.txt")}})
+	c := st[0].Change
+	if c.Subject != "rotate[31m here" || c.Author != "Ben" || len(c.Short) < 7 || time.Since(c.When) > time.Hour {
+		t.Errorf("Change = %+v, want the local rotate, printable", c)
+	}
+	if st[0].State != Diverged {
+		t.Errorf("the state is worked out as before: %v", st[0].State)
+	}
+	if st[1].Change != (Commit{}) {
+		t.Errorf("a file that did not ask: Change = %+v", st[1].Change)
 	}
 }
 

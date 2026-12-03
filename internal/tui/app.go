@@ -336,7 +336,7 @@ func New(mgr *service.Manager, opts Options) *AppModel {
 		connectPane:     connect.New(svcs, rw, height),
 		tunnelPane:      tunnel.New(filterByType(svcs, service.TypeTunnel), rw, height),
 		runbookReg:      runbookReg,
-		runbooksPane:    runbooks.New(runbookReg, ctx, runningTerminals(runbookTabs), rw, height).WithOutput(logger.Output),
+		runbooksPane:    runbooks.New(runbookReg, ctx, runningTerminals(runbookTabs), rw, height).WithOutput(logger.Output).WithColumns(runbookColumns(cfg)),
 		vpnPane:         vpnpane.New(filterByType(svcs, service.TypeVPN), rw, height).SetConfigPath(opts.ConfigPath),
 		awsPane:         awspane.New(filterByType(svcs, service.TypeAWS), awsCfgPath, credentialsPath, rw, height),
 		secretsPane:     newSecretsPane(cfg, awsCfgPath, rw, height),
@@ -384,7 +384,20 @@ func New(mgr *service.Manager, opts Options) *AppModel {
 // follows the files kept in a git working copy.
 func newSecretsPane(cfg *config.Config, awsCfgPath string, width, height int) secretspane.Model {
 	logins := secrets.NewAWSLogins(awsCfgPath)
-	return secretspane.NewWithAWS(providers.Items(cfg, logins), logins, width, height).WithGit(gitfile.Git{})
+	var columns []string
+	if cfg != nil && cfg.Secrets != nil {
+		columns = cfg.Secrets.Columns
+	}
+	return secretspane.NewWithAWS(providers.Items(cfg, logins), logins, width, height).WithColumns(columns).WithGit(gitfile.Git{})
+}
+
+// runbookColumns are the Runbooks table's columns in cfg: runbooks.columns,
+// nil for the default ones.
+func runbookColumns(cfg *config.Config) []string {
+	if cfg == nil || cfg.Runbooks == nil {
+		return nil
+	}
+	return cfg.Runbooks.Columns
 }
 
 // buildRunbookRegistry builds the runbook registry for cfg. Failures are

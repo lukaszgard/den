@@ -18,7 +18,7 @@ New to den? The [Quickstart](docs/quickstart/README.md) goes from a fresh machin
 - **[VPN](docs/vpn/README.md)** — `openfortivpn` + SAML, with an optional privilege helper so connecting never prompts for your admin password
 - **[Runbooks](docs/runbooks/README.md)** — your own scripts and tools, one folder each, run with den's context (AWS profile, region, live tunnel ports as `DEN_PORT_*`); each opens like a service, with its logs, its run history and terminals in its folder
 - **[Runbook sources](docs/runbook-sources/README.md)** — your team's runbooks from a git repository, listed as `<source>/<name>`: pinned in `den.lock`, updated only when you ask, install the ones you want, and a new or changed one asks before it runs
-- **[Secrets](docs/secrets/README.md)** — view, search and copy secrets from SOPS files, AWS Secrets Manager, KeePassXC and HashiCorp Vault without leaving den. Values are masked until revealed and never written to disk or the log, and SOPS files can be edited in `$EDITOR`. A SOPS file kept in git shows when a teammate pushed a newer version, and `u` fast-forwards to it
+- **[Secrets](docs/secrets/README.md)** — view, search and copy secrets from SOPS files, AWS Secrets Manager, KeePassXC and HashiCorp Vault without leaving den. Values are masked until revealed and never written to disk or the log, and SOPS files can be edited in `$EDITOR`. A SOPS file kept in git shows when a teammate pushed a newer version, and `u` fast-forwards to it; `b` reads it as a pull request's branch has it, with what the branch changed marked and nothing checked out
 - **[Terminal tabs](docs/terminal/README.md)** — `t` in a data store's detail view runs its client (`psql`, `mysql`, `redis-cli`, `mongosh`) inside den, next to the logs and already logged in; for OpenSearch and Neptune it is your shell with `DEN_URL` set to the signing proxy. Several tabs per service, renamable and closable. On a terminal that supports it, `Shift`+`Enter` adds a line in an agent's prompt, the cursor takes the client's shape, and den sets the window title and the tab's progress bar
 - **[Shortcuts pop-up](docs/shortcuts/README.md)** — `h` or `?` in any service's detail view and any runbook's view, and in the Connect, Tunnel, VPN, AWS, Secrets, Runbooks, Config and Help panels, lists the keys that work there and what each one does
 - **[Help panel](docs/help-panel/README.md)** — den's manual inside den: one [topic](docs/help/README.md) per feature, each saying what it is, what you can do, what it needs, how to configure it (with examples) and what it cannot do; `/` searches every topic
@@ -45,10 +45,11 @@ New to den? The [Quickstart](docs/quickstart/README.md) goes from a fresh machin
 
 ## Supported Secret Providers
 
-The 🔐 Secrets panel lists the secrets configured under `secrets:` in `den.yaml`,
-grouped by provider. Each provider reuses the login you already have, whether its
-CLI's own login or your AWS profile. `den.yaml` only refers to secrets and never
-holds their values. Full details are in [docs/secrets](docs/secrets/README.md).
+The 🔐 Secrets panel lists the secrets configured under `secrets:` in `den.yaml` in
+one table: each one's status, provider, git state, profile and location. Each
+provider reuses the login you already have, whether its CLI's own login or your AWS
+profile. `den.yaml` only refers to secrets and never holds their values. Full
+details are in [docs/secrets](docs/secrets/README.md).
 
 | Provider | `den.yaml` group | How den reads it | Edit | Needs |
 |----------|------------------|------------------|------|-------|

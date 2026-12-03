@@ -179,7 +179,7 @@ func (v View) filesListRows(rows int) int {
 func (v *View) clampFiles(rows int) {
 	v.filesCursor = max(min(v.filesCursor, len(v.files.rows)-1), 0)
 	list := v.filesListRows(rows)
-	v.filesOffset = scrollOffset(v.filesOffset, v.filesCursor, list+2, len(v.files.rows))
+	v.filesOffset = components.ScrollOffset(v.filesOffset, v.filesCursor, list+2, len(v.files.rows))
 }
 
 // filesKey moves the cursor through the tree, shows the file it is on or

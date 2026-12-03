@@ -44,6 +44,20 @@ func (r Runner) Run(ctx context.Context, args ...string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// RunInput is Run with in as git's stdin: the object names cat-file --batch
+// reads, many in one process. in is data den hands over, never den's own
+// stdin, which belongs to the TUI.
+func (r Runner) RunInput(ctx context.Context, in io.Reader, args ...string) ([]byte, error) {
+	cmd := r.Command(ctx, args...)
+	cmd.Stdin = in
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		return nil, r.error(args, &errOut, err)
+	}
+	return out.Bytes(), nil
+}
+
 // Stream runs git with its output going to consume, for output too big to
 // hold: an archive of a repository.
 func (r Runner) Stream(ctx context.Context, consume func(io.Reader) error, args ...string) error {

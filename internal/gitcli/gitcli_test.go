@@ -111,6 +111,19 @@ func TestStream(t *testing.T) {
 	}
 }
 
+// RunInput feeds git what den hands it; Command alone still reads nothing.
+func TestRunInput(t *testing.T) {
+	needGit(t)
+	out, err := Runner{}.RunInput(context.Background(), strings.NewReader("hello\n"), "hash-object", "--stdin")
+	if err != nil || strings.TrimSpace(string(out)) != "ce013625030ba8dba906f756967f9e9ca394464a" {
+		t.Fatalf("hash-object of stdin = %q, %v", out, err)
+	}
+	_, err = Runner{Label: "x"}.RunInput(context.Background(), strings.NewReader(""), "-C", t.TempDir(), "rev-parse", "HEAD")
+	if err == nil || !strings.HasPrefix(err.Error(), "x: git rev-parse: ") {
+		t.Errorf("err = %v, want one line naming the step", err)
+	}
+}
+
 func TestLastLine(t *testing.T) {
 	if got := LastLine("hint: one\n\nfatal: why it failed\n  \n"); got != "fatal: why it failed" {
 		t.Errorf("LastLine = %q", got)

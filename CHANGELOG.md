@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.13.0] - 2026-12-02
+
+**See what a pull request does to a SOPS secret, without checking its branch out.** To review a
+pull request that rotates a password or adds a key, you had to check its branch out and decrypt by
+hand, and `git diff` shows nothing useful on an encrypted file. In the Secrets panel, `b` now reads
+the file as another branch has it, straight from git, and marks what the branch changed against
+the base branch. Your clone is never touched.
+
+### 🔐 Secrets
+
+- `b` on a SOPS file in a git working copy lists the branches of its remote, newest first, as your
+  clone last fetched them: only those whose file differs from the base branch, or every one with
+  `s`. `f` there fetches every branch of the remote and drops the merged and deleted ones; den
+  still never fetches on its own.
+- Picking a branch decrypts its version and the base's and marks each key: `+` added, `~` changed,
+  `−` removed. A changed key shows the old value beside the new one, with the part that differs lit
+  up, and `d` keeps only the marked keys. The base is the upstream of `git.branch`, else the branch
+  `origin/HEAD` points at, `origin/main`, `origin/master`, and last the file's own upstream.
+- Nothing is checked out and no plaintext touches the disk: den reads the ciphertext with
+  `git cat-file` and sops decrypts it from stdin (on Windows, from a private temp file removed
+  afterwards).
+- Before decrypting a branch whose file names keys the base's does not (a new KMS key, role or
+  profile, a Vault address, an Azure vault or a GCP key), den asks first: sops would use your
+  credentials with them, and anyone who can push a branch can add one.
+- The branch shown is per secret and lasts the session, and the list's BRANCH column marks it
+  `⎇ <branch>`. `e` and `u` refuse while a branch is shown, since they act on the working copy. A
+  branch that is gone after a fetch falls back to the working copy, and one that moved is read
+  again at its new tip.
+- The Secrets list is a table with a header, as in Runbooks: STATUS, NAME, TYPE, BRANCH, GIT,
+  PROFILE, LOCATION and DESCRIPTION, in place of the provider headings. BRANCH is the branch whose
+  version you see: the one checked out, or `⎇ feat/x` while another is shown. PROFILE says whose
+  credentials a read uses (the AWS profile, `env`, or the Vault server), never a credential. A
+  narrow panel leaves out the description first, then the profile, the type and the location, and a
+  column with nothing in it is left out; a long path keeps its file name, and a long list scrolls.
+  STATUS cuts a long reason; the details box shows it whole.
+- `secrets.columns` picks the list's columns and their order, from the default ones and REPO,
+  UPSTREAM, REGION, KEYS (the kinds of key a file is encrypted to), FETCHED and CHANGED (when the
+  file last changed, and who changed it). An unknown column is a warning with a "did you mean".
+
+### 🖥 The dashboard
+
+- The Secrets and Runbooks tables span the panel: a cell is cut only when the panel is short of
+  room, and the room left widens the columns that grow. Before, a wide panel kept empty space on
+  the right while a long status, profile or description was cut.
+- `runbooks.columns` picks the Runbooks table's columns and their order, from the default ones and
+  SOURCE (the runbook source, `local` or `den.yaml`), REGION (the `aws_region_code` it runs in),
+  PARAMS (the parameters a run asks for) and LOCATION (its folder). As in Secrets, NAME is always
+  shown, an unknown column is a warning with a "did you mean", and a narrow panel gives columns up
+  in a fixed order wherever they are in the list.
+
 ## [1.12.1] - 2026-11-26
 
 **DocumentDB clusters in AWS China now connect without a `ca_file`.** In `cn-north-1` and

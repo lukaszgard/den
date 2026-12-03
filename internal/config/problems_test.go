@@ -181,6 +181,80 @@ logs:
 	}
 }
 
+// secrets.columns and runbooks.columns warn, like menu_order, and never stop
+// den: an unknown column and the second of two are ignored, and the name is
+// shown anyway.
+func TestCheckWarnsAboutColumns(t *testing.T) {
+	for _, c := range []struct {
+		section, typo, fixed, twice string
+		known                       []string
+	}{
+		{"secrets", "brnach", "branch", "git", SecretColumns},
+		{"runbooks", "paramz", "params", "env", RunbookColumns},
+	} {
+		t.Run(c.section, func(t *testing.T) {
+			key := c.section + ".columns"
+			cfg, ps := problemsOf(t, c.section+":\n  columns:\n    - status\n    - "+c.typo+"\n    - "+c.twice+
+				"\n    - zzzzzz\n    - "+c.twice+"\n")
+			if cfg == nil {
+				t.Fatalf("these are warnings, the config must load: %v", ps)
+			}
+			wantProblem(t, ps, SeverityWarning, 4, key+`: unknown column "`+c.typo+`", ignored`)
+			wantHint(t, ps, 4, "unknown-column", `did you mean "`+c.fixed+`"?`)
+			wantProblem(t, ps, SeverityWarning, 6, key+`: unknown column "zzzzzz", ignored`)
+			wantHint(t, ps, 6, "unknown-column", "columns: "+strings.Join(c.known, ", "))
+			wantProblem(t, ps, SeverityWarning, 7, key+`: "`+c.twice+`" is listed twice, the second is ignored`)
+			wantProblem(t, ps, SeverityWarning, 2, key+": name is not listed, but it is always shown")
+			wantHint(t, ps, 2, "name-column", "it comes first; list it to put it elsewhere")
+			for _, p := range ps {
+				switch {
+				case p.Severity != SeverityWarning:
+					t.Errorf("not a warning: %+v", p)
+				case p.Line == 7 && (p.Code != "duplicate-column" || p.Key != key+"[4]"):
+					t.Errorf("the second %s: %+v", c.twice, p)
+				case p.Line == 2 && p.Key != key:
+					t.Errorf("name missing: %+v", p)
+				}
+			}
+
+			for _, src := range []string{c.section + ": {columns: [name, " + c.twice + "]}\n", c.section + ": {columns: []}\n"} {
+				if _, ps := problemsOf(t, src); len(ps) != 0 {
+					t.Errorf("%s: %v", src, ps)
+				}
+			}
+		})
+	}
+}
+
+// ResolveColumns is what the tables show for the lists columnWarnings
+// checks: the same names left out.
+func TestResolveColumns(t *testing.T) {
+	known := []string{"status", "name", "type", "env"}
+	defaults := []string{"status", "name", "type"}
+	for _, c := range []struct {
+		names, want []string
+	}{
+		{nil, defaults},
+		{[]string{}, defaults},
+		{[]string{"env", "name"}, []string{"env", "name"}},
+		{[]string{"type", "bogus", "env", "type"}, []string{"name", "type", "env"}},
+		{[]string{"status", "name", "status"}, []string{"status", "name"}},
+		{[]string{"bogus", "zzz"}, []string{"name"}},
+	} {
+		got := ResolveColumns(c.names, known, defaults)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("ResolveColumns(%v) = %v, want %v", c.names, got, c.want)
+		}
+	}
+	// The defaults are the caller's: a pane that changes its columns must
+	// not change them.
+	got := ResolveColumns(nil, known, defaults)
+	got[0] = "changed"
+	if defaults[0] != "status" {
+		t.Error("ResolveColumns returned the defaults themselves, not a copy")
+	}
+}
+
 func TestProblemLinesAddTheHintAfterAnArrow(t *testing.T) {
 	p := Problem{Msg: "unknown key", Hint: "did you mean x?"}
 	if got := p.Lines(); !slices.Equal(got, []string{"unknown key", "→ did you mean x?"}) {
@@ -232,6 +306,42 @@ func TestSchemaListsThePanelNames(t *testing.T) {
 	for _, key := range []string{"menu_order", "disabled_panes"} {
 		if got := s.Properties[key].Items.Enum; !slices.Equal(got, PaneNames) {
 			t.Errorf("schema %s items enum = %v, want %v (run make generate)", key, got, PaneNames)
+		}
+	}
+}
+
+// The tables' columns are in the schema too, and each default list is made
+// of them.
+func TestSchemaListsTheColumns(t *testing.T) {
+	var s struct {
+		Defs map[string]struct {
+			Properties map[string]struct {
+				Items struct {
+					Enum []string `json:"enum"`
+				} `json:"items"`
+			} `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(den.Schema, &s); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		def             string
+		known, defaults []string
+	}{
+		{"SecretsConfig", SecretColumns, DefaultSecretColumns},
+		{"RunbooksConfig", RunbookColumns, DefaultRunbookColumns},
+	} {
+		if got := s.Defs[c.def].Properties["columns"].Items.Enum; !slices.Equal(got, c.known) {
+			t.Errorf("schema %s.columns items enum = %v, want %v (run make generate)", c.def, got, c.known)
+		}
+		for _, col := range c.defaults {
+			if !slices.Contains(c.known, col) {
+				t.Errorf("%s: default column %q is not a column", c.def, col)
+			}
+		}
+		if !slices.Contains(c.defaults, "name") {
+			t.Errorf("%s: the default columns leave out name", c.def)
 		}
 	}
 }

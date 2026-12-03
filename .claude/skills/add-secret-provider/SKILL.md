@@ -5,7 +5,8 @@ description: This skill should be used when the user asks to "add a secret provi
 
 # Add a secret provider to den
 
-The Secrets pane lists `secrets.Item`s grouped by provider. A provider shells out to
+The Secrets pane lists `secrets.Item`s in a table, one row each, its TYPE column
+being `Provider()`. A provider shells out to
 the tool the user already logs in with (or uses its SDK) and never writes a secret to
 disk or the log.
 
@@ -31,6 +32,14 @@ disk or the log.
    constructor, checks the profile with `logins.Check(profile, time.Now())` in `Probe`
    (never its own parse of `~/.aws/config`), and implements `secrets.AWSUser`
    (`UsesAWS() bool`): the pane then probes it again after an SSO login or expiry.
+   A provider read with someone's credentials implements `secrets.Profiled`
+   (`Profile() string`) for the list's PROFILE column: the AWS profile (`env` when the
+   environment sets it), a server address without its scheme. Never a credential.
+   One read in an AWS region set in `den.yaml` implements `secrets.Regioned`
+   (`Region() string`, "" when the profile's is used), and one opened with keys of its
+   own implements `secrets.Keyed` (`Keys() []string`: the kinds, such as `kms`, `age`,
+   `password`, `key file`; never a key) for the REGION and KEYS columns a person can
+   pick with `secrets.columns`.
    Turn nested values into fields with `secrets.FlattenJSON`: it keeps each value's
    path, which the tree view needs. Such a provider implements `secrets.Viewer`
    (`TreeView() bool { return it.spec.View != config.SecretViewFlat }`); one with flat

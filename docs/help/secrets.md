@@ -8,7 +8,8 @@ The Secrets panel opens the secrets you work with without leaving den: SOPS-encr
 
 ## What you can do
 
-- See every secret with a status worked out without decrypting: ready, file not found, tool missing, SSO login expired, login required.
+- See every secret in a table: a status worked out without decrypting (ready, file not found, tool missing, SSO login expired, login required), its type, branch, git state, profile, location and description. A narrow panel leaves out the description first, then the profile, the type and the location; a wide one spans the panel and shows long cells whole. The details box has the whole status.
+- Pick the columns and their order with `secrets.columns`, from more than the default: the repository, the upstream, the AWS region, the keys a file is encrypted to, when the repository was last fetched and who last changed the file.
 - Open a secret and browse its keys, as a tree indented like the YAML it came from or as a flat list of dotted keys.
 - Reveal one value, or all of them, and copy one; the clipboard is cleared 30 seconds later.
 - Filter the list by name, description or location, and an open secret by key name or value (a row found by its value stays masked, tagged *in value*).
@@ -28,10 +29,11 @@ The Secrets panel opens the secrets you work with without leaving den: SOPS-encr
 A `secrets:` section with one group per provider: `sops`, `aws_secretsmanager`, `keepassxc` and `vault`. The keys below work in every group; each provider's topic has its own.
 
 - `name` (required): shown in the panel; unique across all groups.
-- `description`: shown in the box under the list.
+- `description`: shown in the list and in the box under it.
 - `auto_reveal` (default `false`): open the secret with every value in clear. Use it only where nobody can see your screen.
 - `view` (default `secrets.view`, else `tree`): `tree` or `flat`, for a secret with nested values.
 - `secrets.view` (default `tree`): the view of every secret that does not set its own.
+- `secrets.columns` (default `status, name, type, branch, git, profile, location, description`): the list's columns, in this order. Also `repo`, `upstream`, `region`, `keys`, `fetched` and `changed`. `name` is always shown, first when left out; a column with nothing in any row is left out.
 
 One secret of each provider, the smallest entry each takes:
 
@@ -70,6 +72,18 @@ secrets:
       file: ~/repos/charts/values-dev.enc.yaml
       aws_profile: dev-data
       view: tree
+```
+
+A team that keeps its SOPS files in git, and cares where each one stands and who changed it last:
+
+```yaml
+secrets:
+  columns: [status, name, branch, git, changed, profile, region, location]
+  sops:
+    - name: ledger prod
+      file: ~/repos/infra/secrets/ledger-prod.enc.yaml
+      aws_profile: prod-data
+      aws_region: eu-central-1
 ```
 
 ## Limitations
