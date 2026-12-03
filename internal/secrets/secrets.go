@@ -84,6 +84,13 @@ type AWSUser interface {
 	UsesAWS() bool
 }
 
+// Profiled is implemented by items read with someone's credentials: Profile
+// names whose, for the list (an AWS profile, a Vault address, "env" for what
+// the environment holds), and is "" for none. It never returns a credential.
+type Profiled interface {
+	Profile() string
+}
+
 // Detail is a non-secret label/value pair shown for the selected item.
 type Detail struct {
 	Label string

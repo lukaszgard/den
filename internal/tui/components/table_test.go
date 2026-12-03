@@ -122,6 +122,22 @@ func TestFitCutsAndPadsColouredCells(t *testing.T) {
 	}
 }
 
+// A CutLeft column keeps the end of a cell too wide for it, colours and all.
+func TestJoinCutsACutLeftColumnAtItsStart(t *testing.T) {
+	muted := lipgloss.NewStyle().Foreground(lipgloss.Color("#9B9B9B"))
+	tbl := Table[string]{Columns: []Column[string]{
+		{Title: "NAME", Cell: func(r string) string { return r }},
+		{Title: "LOCATION", CutLeft: true, Cell: func(r string) string { return muted.Render("/tmp/den/infra/" + r + ".enc.yaml") }},
+	}}
+	got := tbl.Join([]int{8, 20}, func(i int) string { return tbl.Columns[i].Cell("payments") })
+	if ansi.Strip(got) != "payments  …a/payments.enc.yaml" {
+		t.Errorf("Join = %q", ansi.Strip(got))
+	}
+	if !strings.Contains(got, "\x1b[") {
+		t.Errorf("the cut cell lost its colour: %q", got)
+	}
+}
+
 // ScrollOffset moves the window only when the cursor leaves it, and never
 // past the end of the list.
 func TestScrollOffsetKeepsTheCursorInView(t *testing.T) {

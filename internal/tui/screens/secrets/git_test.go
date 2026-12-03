@@ -254,14 +254,14 @@ func TestGitBadgeAndDetails(t *testing.T) {
 	g.before["/r/infra/secrets/payments-dev.enc.yaml"] = outdatedState()
 	m, _ := gitPane(t, g)
 	v := view(m)
-	if l := lineWith(t, v, "payments dev"); !strings.Contains(l, "ready") || !strings.HasSuffix(l, "↓ outdated") {
-		t.Errorf("readiness and freshness are apart: %q", l)
+	if st, git := cell(t, v, "payments dev", "STATUS"), cell(t, v, "payments dev", "GIT"); st != "● ready" || git != "↓ outdated" {
+		t.Errorf("readiness and freshness are apart: status %q, git %q", st, git)
 	}
 	if l := lineWith(t, v, "local env"); strings.Contains(l, "outdated") || strings.Contains(l, "up to date") || strings.Contains(l, "not in git") {
 		t.Errorf("a file in no repository has no badge: %q", l)
 	}
-	if l := lineWith(t, v, "billing"); !strings.HasSuffix(l, "✓ up to date") {
-		t.Errorf("billing: %q", l)
+	if git := cell(t, v, "billing", "GIT"); git != "✓ up to date" {
+		t.Errorf("billing: %q", git)
 	}
 	for _, want := range []string{"infra · main → origin/main · fetched 2h ago", "2 newer commits · a1b2c3d rotate stripe key (Anna, 3h ago)", "f: fetch", "u: update"} {
 		if !strings.Contains(v, want) {
@@ -306,8 +306,8 @@ func TestFetchKeyFetchesOnlyTheSelectedRepository(t *testing.T) {
 	if len(flashes) != 2 || flashes[0] != "fetching infra…" || flashes[1] != "payments dev: origin/main has a newer version (2 commits)" {
 		t.Errorf("flashes = %q", flashes)
 	}
-	if !strings.HasSuffix(lineWith(t, view(m), "payments dev"), "↓ outdated") {
-		t.Error("the badge must follow the fetch")
+	if git := cell(t, view(m), "payments dev", "GIT"); git != "↓ outdated" {
+		t.Errorf("the badge must follow the fetch: %q", git)
 	}
 }
 
@@ -320,8 +320,8 @@ func TestFetchFailureLeavesTheSecretReady(t *testing.T) {
 		t.Errorf("flashes = %q", flashes)
 	}
 	v := view(m)
-	if l := lineWith(t, v, "payments dev"); !strings.Contains(l, "ready") || !strings.HasSuffix(l, "! check failed") {
-		t.Errorf("row = %q", l)
+	if st, git := cell(t, v, "payments dev", "STATUS"), cell(t, v, "payments dev", "GIT"); st != "● ready" || git != "! check failed" {
+		t.Errorf("status %q, git %q", st, git)
 	}
 	if !strings.Contains(v, "Error        git fetch: ssh: connect to host") {
 		t.Errorf("the details box must show git's line:\n%s", v)
@@ -439,7 +439,7 @@ func TestEditIsCheckedAgain(t *testing.T) {
 	g.before["/r/infra/secrets/payments-dev.enc.yaml"] = inRepo(gitfile.NotCommitted)
 	m, cmd := m.Update(editedMsg{name: "payments dev"}, true)
 	m, _ = drive(t, m, cmd)
-	if g.checks != before+2 || !strings.HasSuffix(lineWith(t, view(m), "payments dev"), "✎ not committed") {
+	if g.checks != before+2 || cell(t, view(m), "payments dev", "GIT") != "✎ not committed" {
 		t.Errorf("checks %d → %d; a save must be checked again:\n%s", before, g.checks, view(m))
 	}
 }
@@ -489,7 +489,7 @@ func TestGitPassOfAReplacedPaneIgnored(t *testing.T) {
 	g2.before["/r/infra/secrets/payments-dev.enc.yaml"] = outdatedState()
 	fresh, _ := gitPane(t, g2)
 	fresh, _ = fresh.Update(stale, true)
-	if !strings.HasSuffix(lineWith(t, view(fresh), "payments dev"), "↓ outdated") {
+	if cell(t, view(fresh), "payments dev", "GIT") != "↓ outdated" {
 		t.Error("a pass of the replaced pane changed the new pane's states")
 	}
 }
@@ -513,7 +513,7 @@ func TestUntrackedFileOffersNoUpdate(t *testing.T) {
 	g.before["/r/infra/secrets/payments-dev.enc.yaml"] = gitfile.FileState{State: gitfile.NotTracked, Repo: "/r/infra", Name: "infra"}
 	m, _ := gitPane(t, g)
 	v := view(m)
-	if !strings.HasSuffix(lineWith(t, v, "payments dev"), "not in git") || strings.Contains(v, "u: update") {
+	if cell(t, v, "payments dev", "GIT") != "not in git" || strings.Contains(v, "u: update") {
 		t.Errorf("an untracked file:\n%s", v)
 	}
 }

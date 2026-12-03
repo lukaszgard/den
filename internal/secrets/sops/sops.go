@@ -57,6 +57,7 @@ var (
 	_ secrets.Editor       = (*Item)(nil)
 	_ secrets.Viewer       = (*Item)(nil)
 	_ secrets.AWSUser      = (*Item)(nil)
+	_ secrets.Profiled     = (*Item)(nil)
 	_ secrets.GitTracked   = (*Item)(nil)
 	_ secrets.GitVersioned = (*Item)(nil)
 )
@@ -197,6 +198,18 @@ func (it *Item) UsesAWS() bool {
 		return it.spec.AWSProfile != ""
 	}
 	return len(keys.KMS) > 0
+}
+
+// Profile is aws_profile, or "env" for a KMS key read with the profile the
+// environment sets; "" for a file only age or PGP open.
+func (it *Item) Profile() string {
+	switch {
+	case it.spec.AWSProfile != "":
+		return it.spec.AWSProfile
+	case it.UsesAWS():
+		return "env"
+	}
+	return ""
 }
 
 // masterKeys is the key metadata of the file as it is now.

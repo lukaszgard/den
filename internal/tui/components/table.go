@@ -21,7 +21,10 @@ type Column[R any] struct {
 	// HideEmpty leaves the column out when no row has anything in it: a
 	// header over nothing but blanks only takes room.
 	HideEmpty bool
-	Cell      func(R) string
+	// CutLeft cuts a cell too wide for the column at its start, not its
+	// end: a path's file name tells more than its first folders.
+	CutLeft bool
+	Cell    func(R) string
 }
 
 // Table lays rows out under a header, in columns that grow with the pane
@@ -137,11 +140,15 @@ func (t Table[R]) Header(widths []int, title, rule lipgloss.Style) []string {
 // puts them side by side, the Indent left to the caller.
 func (t Table[R]) Join(widths []int, cell func(col int) string) string {
 	var cells []string
-	for i := range t.Columns {
+	for i, c := range t.Columns {
 		if widths[i] == 0 {
 			continue
 		}
-		cells = append(cells, Fit(cell(i), widths[i]))
+		text := cell(i)
+		if w := lipgloss.Width(text); c.CutLeft && w > widths[i] {
+			text = ansi.TruncateLeft(text, w-widths[i]+1, "…")
+		}
+		cells = append(cells, Fit(text, widths[i]))
 	}
 	return strings.Join(cells, strings.Repeat(" ", tableGap))
 }

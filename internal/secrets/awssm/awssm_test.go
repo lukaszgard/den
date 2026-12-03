@@ -141,4 +141,14 @@ func TestUsesAWS(t *testing.T) {
 	}
 }
 
+// Profile is aws_profile, or "env" for the profile the environment sets.
+func TestProfile(t *testing.T) {
+	for profile, want := range map[string]string{"dev": "dev", "": "env"} {
+		var it secrets.Item = New(config.AWSSecretsManagerSecretSpec{Name: "x", SecretID: "x", AWSProfile: profile}, nil)
+		if p, ok := it.(secrets.Profiled); !ok || p.Profile() != want {
+			t.Errorf("aws_profile %q: Profile should be %q", profile, want)
+		}
+	}
+}
+
 func writeFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o600) }

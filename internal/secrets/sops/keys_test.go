@@ -350,6 +350,26 @@ func TestUsesAWS(t *testing.T) {
 	}
 }
 
+// Profile names the AWS profile a read uses, "env" for a KMS key read with
+// whatever the environment sets, and nothing for a file AWS has no part in.
+func TestProfile(t *testing.T) {
+	ageHome(t)
+	kms := writeDoc(t, "kms.enc.yaml", kmsDoc, "")
+	for _, tc := range []struct {
+		name string
+		spec config.SOPSSecretSpec
+		want string
+	}{
+		{"kms key, aws_profile", config.SOPSSecretSpec{File: kms, AWSProfile: "dev"}, "dev"},
+		{"kms key, no aws_profile", config.SOPSSecretSpec{File: kms}, "env"},
+		{"age and pgp only", config.SOPSSecretSpec{File: writeDoc(t, "groups.yaml", keyGroupsDoc, "age1x")}, ""},
+	} {
+		if got := New(tc.spec, nil).Profile(); got != tc.want {
+			t.Errorf("%s: Profile = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestProbeNotASopsFile(t *testing.T) {
 	ageHome(t)
 	it := New(config.SOPSSecretSpec{Name: "plain", File: writeDoc(t, "plain.yaml", "db_password: hunter2\n", "")}, nil)

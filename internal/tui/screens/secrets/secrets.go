@@ -105,6 +105,7 @@ type Model struct {
 	// the real attempt; the next successful decrypt clears it.
 	readFailed map[int]bool
 	cursor     int // index into visibleItems()
+	offset     int // the first item row on screen, as cursor scrolls the list
 	width      int
 	height     int
 
@@ -251,7 +252,7 @@ func newPasswordInput() textinput.Model {
 // SetSize resizes the pane without losing its state.
 func (m Model) SetSize(width, height int) Model {
 	m.width, m.height = width, height
-	return m
+	return m.follow()
 }
 
 // Searching reports whether the search bar is taking keystrokes, so the app
@@ -607,7 +608,8 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 		if !focused {
 			return m, nil
 		}
-		return m.handleKey(msg)
+		m, cmd := m.handleKey(msg)
+		return m.follow(), cmd
 
 	// Pasted text goes where typed text would: into the password, or into
 	// the filter.
@@ -624,7 +626,7 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 			*cursor = 0
 			m.revealed = false
 		}
-		return m, nil
+		return m.follow(), nil
 
 	default:
 		if m.prompting { // cursor blink
@@ -719,7 +721,7 @@ func (m Model) Click(id string) Model {
 			m.cursor = i
 		}
 	}
-	return m
+	return m.follow()
 }
 
 // searchTarget is the query, cursor and row count of whichever list is on
@@ -1140,7 +1142,6 @@ func (m Model) View(width, height int, focused bool) string {
 	if m.open {
 		return m.renderOpen(width, height, focused)
 	}
-	listHeight := max(height-boxHeight-1, 1)
 	box := m.renderBox(width, boxHeight)
 	hint := []components.HelpKey{hintKey("↑↓", "navigate"), hintKey("enter", "view"), hintKey("/", "filter"), hintKey("e", "edit")}
 	if i, ok := m.selectedIndex(); ok && m.gitActions(i) {
@@ -1151,7 +1152,7 @@ func (m Model) View(width, height int, focused bool) string {
 		box, hint = m.renderAskBox(width, boxHeight), m.askKeys()
 	}
 	return lipgloss.JoinVertical(lipgloss.Left,
-		m.renderList(width, listHeight, focused),
+		m.renderList(width, listHeight(height), focused),
 		box,
 		components.HintLine(width, focused, hint...),
 	)
@@ -1173,45 +1174,10 @@ func (m Model) renderList(width, height int, focused bool) string {
 	case len(vis) == 0:
 		rows = append(rows, lipgloss.NewStyle().Foreground(colorDim).Padding(0, 3).
 			Render("No secrets match your search."))
+	default:
+		rows = append(rows, m.renderTable(vis, width, listRows(height), focused)...)
 	}
 
-	// Size the name column to the longest name, so the status sits next to it.
-	maxName := 0
-	for _, it := range m.items {
-		maxName = max(maxName, len([]rune(it.Name())))
-	}
-	maxName = max(min(maxName, width-32), 10)
-	group := ""
-	for row, i := range vis {
-		it := m.items[i]
-		if p := it.Provider(); p != group {
-			group = p
-			rows = append(rows, lipgloss.NewStyle().Foreground(colorHead).Padding(0, 2).Render(strings.ToUpper(p)))
-		}
-		st := m.status(i)
-		dot, label := lipgloss.NewStyle().Foreground(colorOK).Render("●"), lipgloss.NewStyle().Foreground(colorOK).Render("ready")
-		if !st.Ready {
-			dot = lipgloss.NewStyle().Foreground(colorErr).Render("✕")
-			label = lipgloss.NewStyle().Foreground(colorErr).Render(st.Reason)
-		}
-		name := truncate(it.Name(), maxName)
-		line := fmt.Sprintf("  %s %-*s  %s", dot, maxName, name, label)
-		// Readiness and freshness are apart: a file can be readable and outdated.
-		if badge := m.gitBadge(i); badge != "" {
-			line += "   " + badge
-		}
-		if badge := m.viewBadge(i); badge != "" {
-			line += "   " + badge
-		}
-		if focused && row == m.cursor {
-			line = selectedStyle(width).Render(line)
-		}
-		// The name lights up, not the status beside it; a description or a
-		// location that matched lights up in the box under the list.
-		from := lipgloss.Width("  " + dot + " ")
-		line = components.MarkMatches(line, m.itemQuery, [2]int{from, from + lipgloss.Width(name)})
-		rows = append(rows, components.Zone(components.ZoneID("item", row), line))
-	}
 	// The search bar is pinned to the last line.
 	bodyH := max(height-1, 0)
 	for len(rows) < bodyH {
@@ -1256,6 +1222,11 @@ func (m Model) renderBox(width, height int) string {
 			}
 			return label + " " + value
 		}
+		// The list's STATUS column cuts a long reason; here it is whole.
+		i, _ := m.selectedIndex()
+		if st := m.status(i); !st.Ready {
+			lines = append(lines, detail(secrets.Detail{Label: "Status", Value: lipgloss.NewStyle().Foreground(colorErr).Render(st.Reason)}))
+		}
 		for _, d := range it.Details() {
 			lines = append(lines, detail(d))
 		}
@@ -1267,7 +1238,6 @@ func (m Model) renderBox(width, height int) string {
 			}
 		}
 		// The second git row gives way before a toggle does.
-		i, _ := m.selectedIndex()
 		git := m.gitDetails(i, time.Now())
 		git = git[:max(min(len(git), innerH-len(lines)-len(toggles)), min(len(git), 1))]
 		for _, d := range git {

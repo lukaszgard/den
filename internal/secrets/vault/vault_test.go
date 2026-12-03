@@ -234,6 +234,22 @@ func TestLoginCmd(t *testing.T) {
 	}
 }
 
+// Profile is the server without its scheme or a user:password, or
+// VAULT_ADDR when the environment names it.
+func TestProfile(t *testing.T) {
+	for addr, want := range map[string]string{
+		"https://vault.acme.com:8200":       "vault.acme.com:8200",
+		"http://127.0.0.1:8200/":            "127.0.0.1:8200",
+		"https://ops:s3cret@vault.acme.com": "vault.acme.com",
+		"":                                  "VAULT_ADDR",
+	} {
+		var it secrets.Item = New(config.VaultSecretSpec{Name: "x", Path: "p", Address: addr})
+		if p, ok := it.(secrets.Profiled); !ok || p.Profile() != want {
+			t.Errorf("address %q: Profile should be %q", addr, want)
+		}
+	}
+}
+
 func contains(ss []string, s string) bool {
 	return slices.Contains(ss, s)
 }

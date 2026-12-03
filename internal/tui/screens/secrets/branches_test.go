@@ -148,8 +148,11 @@ func TestPickingABranchMarksWhatItChanged(t *testing.T) {
 
 	m, _ = press(t, m, "esc")
 	v = view(m)
-	if l := lineWith(t, v, "payments dev"); !strings.HasSuffix(l, "⎇ feat/rotate-payments") {
-		t.Errorf("the list says which branch is shown: %q", l)
+	// Whole: the columns that can be dropped give way before the branch name.
+	for _, v := range []string{v, ansi.Strip(m.View(80, 30, true))} {
+		if git := cell(t, v, "payments dev", "GIT"); git != "✓ up to date  ⎇ feat/rotate-payments" {
+			t.Errorf("the list says which branch is shown: %q", git)
+		}
 	}
 	if !strings.Contains(flat(v), "Viewing origin/feat/rotate-payments @ r1r1r1r · 1 commit: r1r1r1r1 rotate the payments") {
 		t.Errorf("details:\n%s", v)

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,6 +46,7 @@ var (
 	_ secrets.Browser        = (*Item)(nil)
 	_ secrets.LoginCommander = (*Item)(nil)
 	_ secrets.Viewer         = (*Item)(nil)
+	_ secrets.Profiled       = (*Item)(nil)
 )
 
 // New builds an item from its config entry.
@@ -90,6 +92,19 @@ func (it *Item) Details() []secrets.Detail {
 		d = append(d, secrets.Detail{Label: "Login (L)", Value: it.spec.Login})
 	}
 	return d
+}
+
+// Profile is the server read from, without its scheme (vault.acme.com:8200),
+// or "VAULT_ADDR" for the one the environment names. A user:password in the
+// address is left out: the list shows no credential.
+func (it *Item) Profile() string {
+	if it.spec.Address == "" {
+		return "VAULT_ADDR"
+	}
+	if u, err := url.Parse(it.spec.Address); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return it.spec.Address
 }
 
 // Probe checks the CLI and that some token source exists. It never contacts

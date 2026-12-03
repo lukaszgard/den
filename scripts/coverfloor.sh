@@ -27,12 +27,12 @@ github.com/lukaszgard/den/internal/service/ssmfwd=82 \
 github.com/lukaszgard/den/internal/termsession=85 \
 github.com/lukaszgard/den/internal/tui=82 \
 github.com/lukaszgard/den/internal/tui/applog=88 \
-github.com/lukaszgard/den/internal/tui/components=80 \
+github.com/lukaszgard/den/internal/tui/components=81 \
 github.com/lukaszgard/den/internal/tui/screens/applogs=90 \
 github.com/lukaszgard/den/internal/tui/screens/configview=80 \
 github.com/lukaszgard/den/internal/tui/screens/detail=85 \
 github.com/lukaszgard/den/internal/tui/screens/help=95 \
-github.com/lukaszgard/den/internal/tui/screens/secrets=86 \
+github.com/lukaszgard/den/internal/tui/screens/secrets=87 \
 github.com/lukaszgard/den/internal/tui/screens/updates=74 \
 github.com/lukaszgard/den/internal/update=79"
 

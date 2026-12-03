@@ -311,7 +311,8 @@ func TestListSearchLightsUpTheBox(t *testing.T) {
 	m, _ = m.Update(testkeys.Press("esc"), true)
 	m, _ = m.Update(testkeys.Press("/"), true)
 	m = typeText(m, "ENC") // in the location, /x/billing.enc.yaml, and in enc-ops
-	if v := m.View(100, 30, true); strings.Count(v, components.MatchStyle.Render("enc")) != 1 {
+	// Twice: in the list's LOCATION column and in the box's File row.
+	if v := m.View(100, 30, true); strings.Count(v, components.MatchStyle.Render("enc")) != 2 {
 		t.Errorf("the location should light up, and not a detail the filter did not read:\n%q", v)
 	}
 }
