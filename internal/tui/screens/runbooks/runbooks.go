@@ -55,6 +55,9 @@ type Model struct {
 	naming   *newForm
 	warnings bool // the warnings pop-up is open
 
+	// columns are the table's, by key (table.go).
+	columns []string
+
 	width, height int
 	now           func() time.Time
 	// light is set once the terminal reported a light background; the zero
@@ -78,7 +81,7 @@ func New(reg *runbook.Registry, ctx context.Context, terminals func(string) int,
 		height:    height,
 		now:       time.Now,
 	}
-	return m.sync()
+	return m.WithColumns(nil).sync()
 }
 
 // sync rebuilds the rows when the registry changed, keeping the cursor on the

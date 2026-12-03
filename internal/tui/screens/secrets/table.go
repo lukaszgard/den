@@ -77,20 +77,9 @@ var columns = map[string]column{
 // WithColumns sets the list's columns, in this order: secrets.columns, or
 // the default list when empty. A name den does not have, or one listed
 // twice, is left out (the config check warned of it), and the name is put
-// first when missing: a row nobody can tell apart is no use.
+// first when missing (config.ResolveColumns).
 func (m Model) WithColumns(names []string) Model {
-	if len(names) == 0 {
-		names = config.DefaultSecretColumns
-	}
-	var keys []string
-	for _, k := range names {
-		if _, ok := columns[k]; ok && !slices.Contains(keys, k) {
-			keys = append(keys, k)
-		}
-	}
-	if !slices.Contains(keys, "name") {
-		keys = append([]string{"name"}, keys...)
-	}
+	keys := config.ResolveColumns(names, config.SecretColumns, config.DefaultSecretColumns)
 	m.columns = keys
 	// Whoever reads a row must see that its values are not the working
 	// copy's: the ⎇ mark goes in BRANCH, else in GIT, else after the name.

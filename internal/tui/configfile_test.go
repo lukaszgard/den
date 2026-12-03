@@ -305,6 +305,41 @@ func TestMenuOrderAppliesOnReload(t *testing.T) {
 	}
 }
 
+// runbooks.columns and secrets.columns apply on R: the panes are built
+// again over the new config.
+func TestTableColumnsApplyOnReload(t *testing.T) {
+	f := newFileHarness(t, oneTunnel+`runbooks:
+  columns: [status, name]
+  items:
+    - name: hello
+      command: echo hi
+secrets:
+  columns: [status, name]
+  sops:
+    - name: app
+      file: ./app.enc.yaml
+`)
+	headers := func() (runbooks, secrets []string) {
+		runbooks, _ = tableHead(t, ansi.Strip(f.m.runbooksPane.View(140, 30, true)))
+		secrets, _ = tableHead(t, ansi.Strip(f.m.secretsPane.View(140, 30, true)))
+		return runbooks, secrets
+	}
+	rb, sec := headers()
+	if want := []string{"STATUS", "NAME"}; !slices.Equal(rb, want) || !slices.Equal(sec, want) {
+		t.Fatalf("before: Runbooks %q, Secrets %q, want %q", rb, sec, want)
+	}
+	f.write(t, strings.ReplaceAll(f.read(), "columns: [status, name]", "columns: [name, status]"))
+	f.m.leftFocused = false // R is a key of the pane on the right
+	f.press("R")
+	if f.applies != 1 {
+		t.Fatalf("R applied den.yaml %d times; flash %q", f.applies, f.m.flashMsg)
+	}
+	rb, sec = headers()
+	if want := []string{"NAME", "STATUS"}; !slices.Equal(rb, want) || !slices.Equal(sec, want) {
+		t.Fatalf("after R: Runbooks %q, Secrets %q, want %q", rb, sec, want)
+	}
+}
+
 func TestWarningsApplyAndShowInTheConfigPane(t *testing.T) {
 	f := newFileHarness(t, oneTunnel)
 	f.editor(func(s string) string { return s + "    reconect: true\n" })

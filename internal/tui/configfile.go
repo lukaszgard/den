@@ -253,7 +253,7 @@ func (m *AppModel) configReloaded(msg configReloadedMsg) []tea.Cmd {
 	m.runbookReg.Reload(m.cfg, m.configPath)
 	logRunbookWarnings(m.runbookReg, m.logger)
 	m.runbooksPane = runbooks.New(m.runbookReg, m.ctx, runningTerminals(m.runbookTabs), rw, m.height).
-		WithOutput(m.logger.Output).SetDark(!m.light)
+		WithOutput(m.logger.Output).WithColumns(runbookColumns(m.cfg)).SetDark(!m.light)
 	cmds = append(cmds, m.dropGoneRunbooks()...)
 	m.awsPane = awspane.New(filterByType(svcs, service.TypeAWS), m.awsCfgPath, m.credentialsPath, rw, m.height)
 	m.secretsPane = newSecretsPane(m.cfg, m.awsCfgPath, rw, m.height)

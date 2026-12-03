@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/lukaszgard/den/internal/config"
+	"github.com/lukaszgard/den/internal/platform"
 	"github.com/lukaszgard/den/internal/runbook"
 	"github.com/lukaszgard/den/internal/runbook/source"
 	"github.com/lukaszgard/den/internal/service"
@@ -63,13 +64,14 @@ func runbookHarnessWith(t *testing.T, agents []config.AgentSpec) runbookFixture 
 	return runbookHarnessOpts(t, fixtureOpts{agents: agents})
 }
 
-// fixtureOpts are what a runbook fixture may change: runbooks.agents, and
-// whether drafts are kept, with which runbooks.drafts.
+// fixtureOpts are what a runbook fixture may change: runbooks.agents,
+// whether drafts are kept, with which runbooks.drafts, and runbooks.columns.
 type fixtureOpts struct {
 	agents []config.AgentSpec
 	drafts bool
 	// keep is runbooks.drafts.keep_request; "" leaves it out.
-	keep string
+	keep    string
+	columns []string
 }
 
 // runbookHarnessOpts is runbookHarness as o says.
@@ -103,6 +105,7 @@ func runbookHarnessOpts(t *testing.T, o fixtureOpts) runbookFixture {
 			}},
 			Sequences: []config.SequenceSpec{{Name: "Both", Steps: []string{"Greet"}}},
 			Agents:    o.agents,
+			Columns:   o.columns,
 		},
 	}
 	if o.keep != "" {
@@ -1336,6 +1339,151 @@ func TestRunbooksTableColumnsFollowTheWidth(t *testing.T) {
 	for _, want := range []string{"Says hello", "dev · dev-profile", "seq · 1", "command", "○ never"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the wide table lacks %q:\n%s", want, view)
+		}
+	}
+}
+
+// paneRunes is line after the menu's border, the right pane, as runes: an
+// index is then a cell. A pane's own view has no border; it is all of it.
+func paneRunes(line string) []rune {
+	if _, right, ok := strings.Cut(line, "│"); ok {
+		return []rune(right)
+	}
+	return []rune(line)
+}
+
+// tableHead is the titles of the table in view (Runbooks or Secrets), in
+// order, and the cell each starts at. A title ends at two spaces.
+func tableHead(t *testing.T, view string) (titles []string, starts []int) {
+	t.Helper()
+	for line := range strings.SplitSeq(view, "\n") {
+		if !strings.Contains(line, " NAME ") && !strings.HasSuffix(strings.TrimRight(line, " "), " NAME") {
+			continue
+		}
+		head := paneRunes(line)
+		for i := 0; i < len(head); {
+			if head[i] == ' ' {
+				i++
+				continue
+			}
+			j := i
+			for j < len(head) && (head[j] != ' ' || (j+1 < len(head) && head[j+1] != ' ')) {
+				j++
+			}
+			titles, starts = append(titles, string(head[i:j])), append(starts, i)
+			i = j
+		}
+		return titles, starts
+	}
+	t.Fatalf("no table header in:\n%s", view)
+	return nil, nil
+}
+
+// tableCell is the cell under title on the row of the runbook called name.
+func tableCell(t *testing.T, view, name, title string) string {
+	t.Helper()
+	titles, starts := tableHead(t, view)
+	at := func(line []rune, col int) string {
+		if starts[col] >= len(line) {
+			return ""
+		}
+		end := len(line)
+		if col+1 < len(starts) {
+			end = min(starts[col+1], end)
+		}
+		return strings.TrimSpace(string(line[starts[col]:end]))
+	}
+	col, nameCol := slices.Index(titles, title), slices.Index(titles, "NAME")
+	if col < 0 {
+		t.Fatalf("no %s column in %q", title, titles)
+	}
+	for line := range strings.SplitSeq(view, "\n") {
+		if r := paneRunes(line); at(r, nameCol) == name {
+			return at(r, col)
+		}
+	}
+	t.Fatalf("no row %q in:\n%s", name, view)
+	return ""
+}
+
+// runbooks.columns picks the table's columns and their order. A name den
+// does not have, or one listed twice, is left out, and NAME comes first when
+// missing.
+func TestRunbooksColumnsFollowTheConfig(t *testing.T) {
+	f := runbookHarnessOpts(t, fixtureOpts{columns: []string{"env", "nope", "params", "status", "params"}})
+	view := plain(f.m)
+	if got, _ := tableHead(t, view); !slices.Equal(got, []string{"NAME", "ENV · PROFILE", "PARAMS", "STATUS"}) {
+		t.Errorf("header = %q", got)
+	}
+	if got := tableCell(t, view, "Ask", "PARAMS"); got != "who" {
+		t.Errorf("Ask's PARAMS = %q", got)
+	}
+	if got := tableCell(t, view, "Greet", "ENV · PROFILE"); got != "dev · dev-profile" {
+		t.Errorf("Greet's ENV · PROFILE = %q", got)
+	}
+}
+
+// The extra columns: where a runbook comes from, the region it runs in, the
+// parameters it asks for and its folder; – when there is nothing to say.
+func TestRunbooksExtraColumns(t *testing.T) {
+	f := runbookHarnessOpts(t, fixtureOpts{columns: []string{"name", "source", "region", "params", "location"}})
+	f.send(tea.WindowSizeMsg{Width: 200, Height: 30})
+	view := plain(f.m)
+	for _, c := range []struct{ name, source, region, params string }{
+		{"Greet", "local", "eu-central-1", "–"},
+		{"Ask", "den.yaml", "–", "who"},
+		{"Both", "den.yaml", "eu-central-1", "–"},
+	} {
+		for title, want := range map[string]string{"SOURCE": c.source, "REGION": c.region, "PARAMS": c.params} {
+			if got := tableCell(t, view, c.name, title); got != want {
+				t.Errorf("%s's %s = %q, want %q", c.name, title, got, want)
+			}
+		}
+	}
+	// A long folder is cut at its start: its own name tells the most.
+	got := tableCell(t, view, "Greet", "LOCATION")
+	if !strings.HasSuffix(got, filepath.Join("runbooks", "greet")) || !strings.HasSuffix(platform.TildePath(f.greet), strings.TrimPrefix(got, "…")) {
+		t.Errorf("Greet's LOCATION = %q, want the end of %s", got, f.greet)
+	}
+	if got := tableCell(t, view, "Both", "LOCATION"); got != "–" {
+		t.Errorf("a sequence's LOCATION = %q", got)
+	}
+}
+
+// With every column listed, a narrowing pane gives them up in one order,
+// whatever their place in runbooks.columns: runs, then what the extra
+// columns say (location, params, source, region), then last run,
+// description and type. STATUS, NAME, ENV · PROFILE and ⌨ stay.
+func TestRunbooksColumnsGiveWayInAFixedOrder(t *testing.T) {
+	cols := slices.Clone(config.RunbookColumns)
+	slices.Reverse(cols)
+	f := runbookHarnessOpts(t, fixtureOpts{columns: cols})
+	order := []string{"RUNS", "LOCATION", "PARAMS", "SOURCE", "REGION", "LAST RUN", "DESCRIPTION", "TYPE"}
+	f.send(tea.WindowSizeMsg{Width: 260, Height: 30})
+	want := []string{"LOCATION", "PARAMS", "REGION", "SOURCE", "⌨", "RUNS", "LAST RUN", "ENV · PROFILE", "DESCRIPTION", "TYPE", "NAME", "STATUS"}
+	if got, _ := tableHead(t, plain(f.m)); !slices.Equal(got, want) {
+		t.Fatalf("wide enough for all, in the order listed: %q", got)
+	}
+	for width := 260; width >= 80; width -= 2 {
+		f.send(tea.WindowSizeMsg{Width: width, Height: 30})
+		got, _ := tableHead(t, plain(f.m))
+		// What is left is a tail of order: a column is never given up
+		// before one that comes earlier.
+		kept := 0
+		for _, title := range order {
+			if slices.Contains(got, title) {
+				kept++
+			} else if kept > 0 {
+				t.Errorf("%d cells: %s given up before a column after it in the order: %q", width, title, got)
+			}
+		}
+		for _, title := range []string{"STATUS", "NAME", "ENV · PROFILE", "⌨"} {
+			if !slices.Contains(got, title) {
+				t.Errorf("%d cells: %s is never given up: %q", width, title, got)
+			}
+		}
+		if width == 80 && kept != 0 {
+			t.Errorf("80 cells: only what is never given up is left: %q", got)
 		}
 	}
 }

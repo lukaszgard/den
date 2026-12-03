@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lukaszgard/den/internal/config"
+	"github.com/lukaszgard/den/internal/platform"
 	"github.com/lukaszgard/den/internal/runbook"
 	"github.com/lukaszgard/den/internal/tui/components"
 
@@ -423,6 +424,69 @@ func (e entry) account(reg *runbook.Registry) string {
 		return envs[0]
 	}
 	return "mixed: " + strings.Join(envs, ", ")
+}
+
+// source is the SOURCE cell: the runbook source a runbook comes from, local
+// for one found in runbooks.dirs, and den.yaml for one written there and
+// for a sequence, which only den.yaml defines.
+func (e entry) source() string {
+	switch {
+	case e.isDraft():
+		return "–"
+	case e.isSeq():
+		return "den.yaml"
+	}
+	rb := e.runner.Runbook()
+	switch {
+	case rb.Remote != nil:
+		return rb.Remote.Source
+	case rb.Discovered():
+		return "local"
+	}
+	return "den.yaml"
+}
+
+// region is the REGION cell: the AWS region the entry runs in, which is
+// its environments' aws_region_code (the AWS_REGION den sets).
+func (e entry) region(reg *runbook.Registry) string {
+	var regions []string
+	for _, env := range e.envs(reg) {
+		if spec, ok := reg.Env(env); ok && spec.AWSRegionCode != "" && !slices.Contains(regions, spec.AWSRegionCode) {
+			regions = append(regions, spec.AWSRegionCode)
+		}
+	}
+	switch len(regions) {
+	case 0:
+		return "–"
+	case 1:
+		return regions[0]
+	}
+	return "mixed: " + strings.Join(regions, ", ")
+}
+
+// paramNames is the PARAMS cell: the parameters a run asks for, by name.
+func (e entry) paramNames() string {
+	var names []string
+	for _, p := range e.params() {
+		names = append(names, p.Name)
+	}
+	if len(names) == 0 {
+		return "–"
+	}
+	return strings.Join(names, ", ")
+}
+
+// location is the LOCATION cell: the folder the runbook lives in, where its
+// terminals open. A sequence has none.
+func (e entry) location() string {
+	if e.isDraft() || e.isSeq() {
+		return "–"
+	}
+	home := e.runner.Runbook().Home()
+	if home == "" {
+		return "–"
+	}
+	return platform.TildePath(home)
 }
 
 // status is the STATUS cell: how the last run ended, or how far it is; for

@@ -1061,6 +1061,27 @@
         "drafts": {
           "$ref": "#/$defs/RunbookDrafts",
           "description": "Drafts are the requests typed into the Runbooks pane's n and E forms:\nhow long an unfinished one is kept, and what happens to a request once\nits runbook is created."
+        },
+        "columns": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "status",
+              "name",
+              "type",
+              "description",
+              "env",
+              "last_run",
+              "runs",
+              "terminals",
+              "source",
+              "region",
+              "params",
+              "location"
+            ]
+          },
+          "type": "array",
+          "description": "Columns are the Runbooks table's columns, in this order. Empty: status,\nname, type, description, env, last_run, runs, terminals. name is always\nshown, first when left out. A narrow pane gives columns up in a fixed\norder, whatever their place here: runs first, type last."
         }
       },
       "additionalProperties": false,

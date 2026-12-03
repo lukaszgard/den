@@ -19,6 +19,7 @@ A runbook is one of your own scripts or commands (shell, Python, Go, anything) t
 - Create a runbook from a template, or have an agent CLI write it from a description (`den runbook new NAME "…"`): Claude Code, Codex, OpenCode, Copilot CLI, Qwen Code, Droid, Pi or Kimi Code.
 - Change a runbook with an agent: `E` asks what to change and starts the runbook's own `agent` (`claude --model opus`, say) in a tab of its folder.
 - Keep what you type for an agent: `esc` asks to keep it as a draft, a kept draft is a row of the list that `n` offers again, and an agent restarted on its tab can be sent its request again.
+- Pick the table's columns and their order with `runbooks.columns`, from more than the default: where each runbook comes from, the AWS region it runs in, the parameters it asks for and its folder.
 - Delete a runbook or sequence for good with `D` (`den runbook delete NAME`): its folder or den.yaml entry, its runs and its state folder, after a question that lists all of it.
 - Keys: press `h` in the Runbooks panel or a runbook's view.
 
@@ -50,6 +51,7 @@ A `runbooks:` section. Folders are found in `dirs`; `items` are runbooks written
 - `sequences[]`: `name` and `steps` (required, runbook names in order), `description`, `confirm`.
 - `sources`, `allow_sources`: git repositories of runbooks; see Runbook sources.
 - `drafts`: what `n` and `E` keep of a request typed for an agent; `keep_request` (`until-deleted`, the default, keeps it until the runbook is deleted; `until-exit` until the agent exits cleanly by itself; `never` until the agent has started) and `days` (how long an untouched draft is kept, default 30; `0` keeps it until you delete it).
+- `columns` (default `status, name, type, description, env, last_run, runs, terminals`): the table's columns, in this order. Also `source` (the runbook source, `local` or `den.yaml`), `region` (the `aws_region_code` of its environment), `params` and `location` (its folder). `name` is always shown, first when left out; a narrow panel gives up `runs` first and `type` last, wherever they are in the list.
 
 Claude Code with a chosen model, and Codex with another:
 
@@ -124,6 +126,13 @@ runbooks:
   drafts:
     keep_request: until-exit
     days: 7
+```
+
+A team that shares runbooks from a source across regions, and wants to see where each one comes from and runs:
+
+```yaml
+runbooks:
+  columns: [status, name, source, env, region, params, last_run]
 ```
 
 A one-line runbook written in `den.yaml`, run with the `prod` environment's profile and region after you confirm:

@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -316,6 +317,15 @@ func TestColumnsFollowTheConfig(t *testing.T) {
 		if got := m.WithColumns(c.names).columns; !slices.Equal(got, c.want) {
 			t.Errorf("WithColumns(%q) = %q, want %q", c.names, got, c.want)
 		}
+	}
+}
+
+// Every column secrets.columns can name has a cell, and the list has no
+// column den.yaml cannot name.
+func TestEveryColumnCanBeNamed(t *testing.T) {
+	keys := slices.Sorted(maps.Keys(columns))
+	if want := slices.Sorted(slices.Values(config.SecretColumns)); !slices.Equal(keys, want) {
+		t.Errorf("columns = %q, config.SecretColumns = %q", keys, want)
 	}
 }
 
