@@ -24,16 +24,23 @@ the base branch. Your clone is never touched.
 - Before decrypting a branch whose file names keys the base's does not (a new KMS key, role or
   profile, a Vault address, an Azure vault or a GCP key), den asks first: sops would use your
   credentials with them, and anyone who can push a branch can add one.
-- The branch shown is per secret and lasts the session, and the list's GIT column marks it
+- The branch shown is per secret and lasts the session, and the list's BRANCH column marks it
   `⎇ <branch>`. `e` and `u` refuse while a branch is shown, since they act on the working copy. A
   branch that is gone after a fetch falls back to the working copy, and one that moved is read
   again at its new tip.
-- The Secrets list is a table with a header, as in Runbooks: STATUS, NAME, TYPE, GIT, PROFILE,
-  LOCATION and DESCRIPTION, in place of the provider headings. PROFILE says whose credentials a read
-  uses (the AWS profile, `env`, or the Vault server), never a credential. A narrow panel leaves out
-  the description first, then the profile, the type and the location, and a column with nothing in
-  it is left out; a long path keeps its file name, and a long list scrolls. STATUS cuts a long
-  reason; the details box shows it whole.
+- The Secrets list is a table with a header, as in Runbooks: STATUS, NAME, TYPE, BRANCH, GIT,
+  PROFILE, LOCATION and DESCRIPTION, in place of the provider headings. BRANCH is the branch whose
+  version you see: the one checked out, or `⎇ feat/x` while another is shown. PROFILE says whose
+  credentials a read uses (the AWS profile, `env`, or the Vault server), never a credential. A
+  narrow panel leaves out the description first, then the profile, the type and the location, and a
+  column with nothing in it is left out; a long path keeps its file name, and a long list scrolls.
+  STATUS cuts a long reason; the details box shows it whole.
+- The Secrets and Runbooks tables span the panel: a cell is cut only when the panel is short of
+  room, and the room left widens the columns that grow. Before, a wide panel kept empty space on
+  the right while a long status, profile or description was cut.
+- `secrets.columns` picks the list's columns and their order, from the default ones and REPO,
+  UPSTREAM, REGION, KEYS (the kinds of key a file is encrypted to), FETCHED and CHANGED (when the
+  file last changed, and who changed it). An unknown column is a warning with a "did you mean".
 
 ## [1.12.1] - 2026-11-26
 

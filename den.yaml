@@ -308,6 +308,10 @@ secrets:
   # view: tree                      # nested values: tree (default, as in the file)
   #                                 # or flat (db.password); a secret's own view:
   #                                 # wins, and t toggles the open one
+  # columns: [status, name, type, branch, git, profile, location, description]
+  #                                 # the list's columns, in this order (the default
+  #                                 # above); also repo, upstream, region, keys,
+  #                                 # fetched, changed. name is always shown
   sops:                             # relative paths start from the folder den runs in
     - name: "orders - EU DEV"
       description: "Orders app secrets for EU DEV"

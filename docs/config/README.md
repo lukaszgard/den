@@ -474,6 +474,7 @@ Guide: [docs/secrets](../secrets/README.md)
 | `keepassxc` | list of objects, keys in [`secrets.keepassxc[]`](#secretskeepassxc) | no | entries of KeePass databases |
 | `vault` | list of objects, keys in [`secrets.vault[]`](#secretsvault) | no | HashiCorp Vault KV secrets |
 | `view` | string, one of `tree`, `flat` | no | `view` is how secrets with nested values open, unless one sets its own. |
+| `columns` | list of string, each one of `status`, `name`, `type`, `branch`, `git`, `repo`, `upstream`, `profile`, `region`, `keys`, `location`, `description`, `fetched`, `changed` | no | `columns` are the Secrets list's columns, in this order. Empty: status, name, type, branch, git, profile, location, description. name is always shown, first when left out. A narrow pane gives columns up in a fixed order, whatever their place here: description first, location last. |
 
 ## `secrets.sops[]`
 

@@ -35,6 +35,11 @@ disk or the log.
    A provider read with someone's credentials implements `secrets.Profiled`
    (`Profile() string`) for the list's PROFILE column: the AWS profile (`env` when the
    environment sets it), a server address without its scheme. Never a credential.
+   One read in an AWS region set in `den.yaml` implements `secrets.Regioned`
+   (`Region() string`, "" when the profile's is used), and one opened with keys of its
+   own implements `secrets.Keyed` (`Keys() []string`: the kinds, such as `kms`, `age`,
+   `password`, `key file`; never a key) for the REGION and KEYS columns a person can
+   pick with `secrets.columns`.
    Turn nested values into fields with `secrets.FlattenJSON`: it keeps each value's
    path, which the tree view needs. Such a provider implements `secrets.Viewer`
    (`TreeView() bool { return it.spec.View != config.SecretViewFlat }`); one with flat

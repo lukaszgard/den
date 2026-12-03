@@ -660,7 +660,8 @@ A table of every runbook and sequence:
 | ⌨             | Its terminals that are running                                                 |
 
 On a narrow terminal the table gives up RUNS first, then LAST RUN, then DESCRIPTION, then TYPE, so
-that the name and the account stay readable.
+that the name and the account stay readable. On a wide one it spans the pane: a long description
+shows whole, and the room left widens the columns that grow.
 
 | Key               | Action                                                  |
 |-------------------|---------------------------------------------------------|

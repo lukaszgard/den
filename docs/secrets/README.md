@@ -442,24 +442,67 @@ Select **Secrets** in the left menu and press `→` or `Enter` to focus the list
 
 ### The list
 
-The list is a table with one row per secret, in the order `den.yaml` gives them:
+The list is a table with one row per secret, in the order `den.yaml` gives them.
+By default it has these columns:
 
 | Column        | Shows                                                                      |
 |---------------|----------------------------------------------------------------------------|
 | `STATUS`      | `● ready`, or `✕` and why not ([Status](#status)). A long reason is cut; the details box has all of it. |
 | `NAME`        | The secret's `name`, in bold on the selected row                           |
 | `TYPE`        | The provider: `sops`, `aws secrets manager`, `keepassxc` or `vault`        |
-| `GIT`         | For a SOPS file in a git working copy, its state ([Files in git](#files-in-git-sops)), and `⎇ <branch>` while it is read as [another branch](#a-file-on-another-branch-sops) |
+| `BRANCH`      | For a SOPS file in a git working copy, the branch whose version you see: the one checked out (`main`, or `(detached)`), or `⎇ feat/x` in blue while the file is read as [another branch](#a-file-on-another-branch-sops) |
+| `GIT`         | For a SOPS file in a git working copy, its state ([Files in git](#files-in-git-sops)) |
 | `PROFILE`     | Whose credentials a read uses: the `aws_profile`, `env` for the profile your environment sets (a KMS key, Secrets Manager), or the Vault server (`address` without its scheme, or `VAULT_ADDR`). Never a credential. |
 | `LOCATION`    | The file, secret ID, database entry or Vault path. A long one is cut at its start, so the file name stays. |
 | `DESCRIPTION` | The secret's `description`                                                 |
 
-A column with nothing in it is left out: `GIT` when no secret is in a git working
-copy, `PROFILE` and `DESCRIPTION` when no secret has one. A narrow pane gives up
-`DESCRIPTION` first, then `PROFILE`, `TYPE` and `LOCATION`. `STATUS`, `NAME` and
-`GIT` stay, and `GIT` is never cut: a cut branch name would hide that the values
-are not your working copy's. A list taller than the pane scrolls with the cursor,
-with `↑ N more` and `↓ N more` above and below. A click on a row selects it.
+A column with nothing in it is left out: `BRANCH` and `GIT` when no secret is in a
+git working copy, `PROFILE` and `DESCRIPTION` when no secret has one. A narrow pane
+gives up `DESCRIPTION` first, then `PROFILE`, `TYPE` and `LOCATION`. `STATUS`,
+`NAME`, `BRANCH` and `GIT` stay, and `BRANCH` keeps a branch name whole up to 30
+characters: a cut one would hide that the values are not your working copy's. On a
+wide pane the table spans it: a cell is cut only when the pane is short of room (a
+long STATUS reason, a long CHANGED author), and the room left widens the columns
+that grow. A list taller than the pane scrolls with the cursor, with `↑ N more` and
+`↓ N more` above and below. A click on a row selects it.
+
+#### Choosing the columns
+
+`secrets.columns` lists the columns to show, in their order. Leave it out for the
+default list above. It can name more columns than the default has, made of what den
+reads anyway:
+
+| Column        | Shows                                                                      |
+|---------------|----------------------------------------------------------------------------|
+| `REPO`        | The git working copy's folder name (`infra`)                               |
+| `UPSTREAM`    | The branch the file is compared with (`origin/main`)                       |
+| `REGION`      | The `aws_region` of a SOPS file or a Secrets Manager secret; empty when the profile's is used |
+| `KEYS`        | The kinds of key a SOPS file is encrypted to, as sops names them (`age`, `pgp`, `kms`, `gcp_kms`, `azure_kv`, `hc_vault`), or what opens a KeePassXC database (`password`, `key file`). Never a key. |
+| `FETCHED`     | When the working copy last fetched (`2h ago`, or `never`)                  |
+| `CHANGED`     | When the file last changed and who changed it (`3d ago · Anna`): the newest commit on `HEAD` that touched it, or on the branch shown with `b` |
+
+```yaml
+secrets:
+  # status, name, type, branch, git, profile, location, description when empty;
+  # also repo, upstream, region, keys, fetched and changed.
+  columns: [status, name, branch, git, changed, profile, region, location]
+```
+
+- `name` is always shown. Left out, it comes first.
+- An unknown column, or one listed twice, is ignored with a warning, like an
+  unknown panel in `menu_order`. The Config pane and `den config` show it with a
+  "did you mean".
+- A narrow pane gives columns up in one order, whatever their place in the list:
+  `DESCRIPTION`, `FETCHED`, `UPSTREAM`, `REPO`, `REGION`, `KEYS`, `CHANGED`,
+  `PROFILE`, `TYPE`, then `LOCATION`. `STATUS`, `NAME`, `BRANCH` and `GIT` stay.
+- The `⎇ <branch>` of a file read as another branch always shows: in `BRANCH` if it
+  is listed, else after the state in `GIT`, else after the name.
+- `KEYS` and `REGION` describe your working copy's file, also while another branch is
+  shown; `CHANGED` follows the branch shown.
+- `CHANGED` costs one `git log` per file on each git check, so den runs it only when
+  the column is listed.
+- The filter (`/`) still reads the name, the description and the location only.
+- `R` reloads the config, so a changed list applies at once.
 
 The details box under the list shows the selected secret's settings. Its dots
 match the toggles in the VPN and Tunnel panes, green when on: **Auto reveal**
@@ -501,15 +544,16 @@ out when a login fails. The reverse happens too: after `e` the file is changed i
 your clone and still needs a commit and a push.
 
 So for a file in a git working copy, the list's `GIT` column shows where it stands,
-apart from `STATUS`: readable and up to date are two different things.
+apart from `STATUS`: readable and up to date are two different things. `BRANCH`
+says which branch that is.
 
 ```
-   STATUS     NAME           TYPE  GIT              LOCATION
-   ─────────────────────────────────────────────────────────────────────────────
- ▸ ● ready    payments dev   sops  ↓ outdated       …crets/payments-dev.enc.yaml
-   ● ready    payments prod  sops  ✓ up to date     …rets/payments-prod.enc.yaml
-   ● ready    billing dev    sops  ✎ not committed  …ecrets/billing-dev.enc.yaml
-   ● ready    local env      sops                   ~/.config/den/local.enc.env
+   STATUS     NAME           TYPE  BRANCH  GIT              LOCATION
+   ─────────────────────────────────────────────────────────────────────────────────
+ ▸ ● ready    payments dev   sops  main    ↓ outdated       …s/payments-dev.enc.yaml
+   ● ready    payments prod  sops  main    ✓ up to date     …/payments-prod.enc.yaml
+   ● ready    billing dev    sops  main    ✎ not committed  …ts/billing-dev.enc.yaml
+   ● ready    local env      sops                           …onfig/den/local.enc.env
 ```
 
 den finds the working copy by looking for `.git` above the file, without running
@@ -649,7 +693,8 @@ shows only the marked keys. A banner says which version is on screen:
 With `a`, the changed key reads `~ db.password  battery-staple → tr0ub4dor-3`. `y`
 copies the branch's value.
 
-The list's `GIT` column marks the secret `⎇ feat/rotate-payments`, and the details box adds a
+The list's `BRANCH` column marks the secret `⎇ feat/rotate-payments` (or `GIT`, or the
+name, when `secrets.columns` leaves `BRANCH` out), and the details box adds a
 `Viewing` row with the newest commit on the branch that changed the file. The choice
 is per secret and lasts the session: it survives leaving the pane, while the
 decrypted values, the branch's and the base's, are dropped as always. A config
