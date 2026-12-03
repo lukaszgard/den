@@ -172,6 +172,10 @@ runbooks:                           # user-defined scripts, run with den's conte
   # drafts:                         # what n and E keep of a request typed for an agent
   #   keep_request: until-deleted   # once the runbook is created: until-deleted, until-exit (the agent exits cleanly) or never
   #   days: 30                      # days an untouched draft is kept (0: until you delete it)
+  # columns: [status, name, type, description, env, last_run, runs, terminals]
+  #                                 # the table's columns, in this order (the default
+  #                                 # above); also source, region, params, location.
+  #                                 # name is always shown
 
   # sources:                        # git repositories of runbook folders, listed as <source>/<name>
   #   - name: platform-ops          # (den runbook source add <url> writes one; docs/runbook-sources)

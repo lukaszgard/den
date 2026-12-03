@@ -35,12 +35,20 @@ the base branch. Your clone is never touched.
   narrow panel leaves out the description first, then the profile, the type and the location, and a
   column with nothing in it is left out; a long path keeps its file name, and a long list scrolls.
   STATUS cuts a long reason; the details box shows it whole.
-- The Secrets and Runbooks tables span the panel: a cell is cut only when the panel is short of
-  room, and the room left widens the columns that grow. Before, a wide panel kept empty space on
-  the right while a long status, profile or description was cut.
 - `secrets.columns` picks the list's columns and their order, from the default ones and REPO,
   UPSTREAM, REGION, KEYS (the kinds of key a file is encrypted to), FETCHED and CHANGED (when the
   file last changed, and who changed it). An unknown column is a warning with a "did you mean".
+
+### 🖥 The dashboard
+
+- The Secrets and Runbooks tables span the panel: a cell is cut only when the panel is short of
+  room, and the room left widens the columns that grow. Before, a wide panel kept empty space on
+  the right while a long status, profile or description was cut.
+- `runbooks.columns` picks the Runbooks table's columns and their order, from the default ones and
+  SOURCE (the runbook source, `local` or `den.yaml`), REGION (the `aws_region_code` it runs in),
+  PARAMS (the parameters a run asks for) and LOCATION (its folder). As in Secrets, NAME is always
+  shown, an unknown column is a warning with a "did you mean", and a narrow panel gives columns up
+  in a fixed order wherever they are in the list.
 
 ## [1.12.1] - 2026-11-26
 

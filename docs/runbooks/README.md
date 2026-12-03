@@ -68,6 +68,9 @@ runbooks:
     editor: ""                          # what e and o open; empty is $VISUAL, $EDITOR, then vi
     agent: ""                           # what E changes a runbook with: a command line, or a name above; empty is runbooks.agent
 
+  # The Runbooks table's columns, in this order; empty is this list.
+  columns: [status, name, type, description, env, last_run, runs, terminals]
+
   # Runbooks declared inline: handy for a one-line command.
   items:
     - name: "RDS status — prod"
@@ -101,6 +104,7 @@ runbooks:
 | `sequences`          | no       | none     | Named runbooks run in order: `name`, `description`, `steps`, `confirm`                   |
 | `sources`            | no       | none     | Git repositories of runbook folders — see [runbook sources](../runbook-sources/README.md) |
 | `allow_sources`      | no       | any      | The repositories a source may come from, as `host/owner/repo` patterns                   |
+| `columns`            | no       | the eight in the snippet | The Runbooks table's columns and their order; see [choosing the columns](#choosing-the-columns) |
 
 ### A runbook folder
 
@@ -658,10 +662,38 @@ A table of every runbook and sequence:
 | LAST RUN      | When the last run finished, and how long it took                              |
 | RUNS          | How many times it has run, from den, `den run` or `den mcp`, the one in flight included, then, in red, how many of the runs it keeps (`history`) failed or timed out: `137 · 2✗`. Pruning old runs does not lower the count; with `history: 0` it counts only this session's runs |
 | ⌨             | Its terminals that are running                                                 |
+| SOURCE        | Where it comes from: the name of its [runbook source](../runbook-sources/README.md) (`platform-ops`), `local` for a folder or script in `dirs`, `den.yaml` for an item or a sequence |
+| REGION        | The `aws_region_code` of its `env:`, the `AWS_REGION` it runs with; `mixed: …` for a sequence whose steps run in several |
+| PARAMS        | The names of the [parameters](#params) a run asks for: `who, dry_run`          |
+| LOCATION      | The folder it lives in, where its terminals open; cut at its start when long, so the folder's own name stays |
+
+The last four are extra: the table shows them when `columns` lists them. A cell with nothing to say
+shows `–`.
 
 On a narrow terminal the table gives up RUNS first, then LAST RUN, then DESCRIPTION, then TYPE, so
 that the name and the account stay readable. On a wide one it spans the pane: a long description
 shows whole, and the room left widens the columns that grow.
+
+#### Choosing the columns
+
+`columns` under `runbooks:` picks the table's columns and their order, by their keys: `status`,
+`name`, `type`, `description`, `env` (ENV · PROFILE), `last_run`, `runs`, `terminals` (⌨), and the
+extra `source`, `region`, `params` and `location`. Left out, or empty, it is the eight default ones,
+in the order above. A team whose runbooks come from a source and run in several regions might use:
+
+```yaml
+runbooks:
+  columns: [status, name, source, env, region, params, last_run]
+```
+
+- `name` is always shown: left out of the list, it comes first.
+- An unknown column, or one listed twice, is ignored, with a warning and a "did you mean" in the
+  Config panel. den still starts.
+- A narrow terminal gives columns up in one order, wherever they are in the list: RUNS, then
+  LOCATION, PARAMS, SOURCE and REGION, then LAST RUN, DESCRIPTION and TYPE. STATUS, NAME,
+  ENV · PROFILE and ⌨ stay.
+- The filter (`/`) still reads the name and the description only.
+- `R` reloads den.yaml and the table follows at once.
 
 | Key               | Action                                                  |
 |-------------------|---------------------------------------------------------|

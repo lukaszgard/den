@@ -348,6 +348,7 @@ Guide: [docs/runbooks](../runbooks/README.md)
 | `sources` | list of objects, keys in [`runbooks.sources[]`](#runbookssources) | no | `sources` are git repositories of runbook folders that den checks out and lists beside your own, each runbook under its source's name: platform-ops/rds-status. Nothing updates on its own: `den runbook source update` moves a source to the newest commit of its ref. |
 | `allow_sources` | list of string | no | `allow_sources` limits the repositories a source may come from, as host/owner/repo patterns with * wildcards: "ghe.acme.com/ops/*". Empty allows any. |
 | `drafts` | object, keys in [`runbooks.drafts`](#runbooksdrafts) | no | `drafts` are the requests typed into the Runbooks pane's n and E forms: how long an unfinished one is kept, and what happens to a request once its runbook is created. |
+| `columns` | list of string, each one of `status`, `name`, `type`, `description`, `env`, `last_run`, `runs`, `terminals`, `source`, `region`, `params`, `location` | no | `columns` are the Runbooks table's columns, in this order. Empty: status, name, type, description, env, last_run, runs, terminals. name is always shown, first when left out. A narrow pane gives columns up in a fixed order, whatever their place here: runs first, type last. |
 
 ## `runbooks.agents[]`
 
