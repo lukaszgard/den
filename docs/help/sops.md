@@ -94,7 +94,7 @@ secrets:
 
 ## Usage
 
-1. Open the Secrets panel: a file in a git working copy shows its state beside `ready`, worked out from what your clone last fetched, and the details box says when that was.
+1. Open the Secrets panel: a file in a git working copy shows its state in the GIT column, worked out from what your clone last fetched, and the details box says when that was.
 2. Press `f` to fetch the file's upstream and check again; den never fetches on its own.
 3. On a file marked `↓ outdated`, press `u`: den fetches, then asks before it fast-forwards the branch.
 4. Press `y`: the branch moves forward, every secret is checked again, and an open file shows the new values.

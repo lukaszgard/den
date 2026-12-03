@@ -8,7 +8,7 @@ The Secrets panel opens the secrets you work with without leaving den: SOPS-encr
 
 ## What you can do
 
-- See every secret with a status worked out without decrypting: ready, file not found, tool missing, SSO login expired, login required.
+- See every secret in a table: a status worked out without decrypting (ready, file not found, tool missing, SSO login expired, login required), its type, git state, profile, location and description. A narrow panel leaves out the description first, then the profile, the type and the location; the details box has the whole status.
 - Open a secret and browse its keys, as a tree indented like the YAML it came from or as a flat list of dotted keys.
 - Reveal one value, or all of them, and copy one; the clipboard is cleared 30 seconds later.
 - Filter the list by name, description or location, and an open secret by key name or value (a row found by its value stays masked, tagged *in value*).
@@ -28,7 +28,7 @@ The Secrets panel opens the secrets you work with without leaving den: SOPS-encr
 A `secrets:` section with one group per provider: `sops`, `aws_secretsmanager`, `keepassxc` and `vault`. The keys below work in every group; each provider's topic has its own.
 
 - `name` (required): shown in the panel; unique across all groups.
-- `description`: shown in the box under the list.
+- `description`: shown in the list and in the box under it.
 - `auto_reveal` (default `false`): open the secret with every value in clear. Use it only where nobody can see your screen.
 - `view` (default `secrets.view`, else `tree`): `tree` or `flat`, for a secret with nested values.
 - `secrets.view` (default `tree`): the view of every secret that does not set its own.

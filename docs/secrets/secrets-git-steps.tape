@@ -24,7 +24,7 @@ Show
 Sleep 2s
 
 # ── The list: ready, and up to date with what the clone knows ────────────────
-# Notice: a second status beside ready; the file outside a repository has none,
+# Notice: the GIT column, apart from STATUS; the file outside a repository has none,
 # and the details box says the clone never fetched.
 Enter
 Sleep 3.5s   # Look: the pane has focus

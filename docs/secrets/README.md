@@ -120,7 +120,7 @@ secrets:
 | Key           | Required | Description                                                                  |
 |---------------|----------|------------------------------------------------------------------------------|
 | `name`        | yes      | Shown in the pane. Unique across all groups.                                 |
-| `description` | no       | Shown in the box under the list.                                             |
+| `description` | no       | Shown in the list and in the box under it.                                   |
 | `file`        | yes      | The encrypted file. `~` is expanded. YAML, JSON, dotenv and INI all work.    |
 | `aws_profile` | no       | Exported as `AWS_PROFILE` for KMS keys. Without it, sops uses your current environment. |
 | `aws_region`  | no       | Exported as `AWS_REGION`.                                                    |
@@ -152,7 +152,7 @@ secrets:
 | Key             | Required | Description                                                              |
 |-----------------|----------|--------------------------------------------------------------------------|
 | `name`          | yes      | Shown in the pane. Unique across all groups.                             |
-| `description`   | no       | Shown in the box under the list.                                         |
+| `description`   | no       | Shown in the list and in the box under it.                               |
 | `secret_id`     | yes      | The secret's name, or its full ARN. Use the ARN for a secret in another account. |
 | `aws_profile`   | no       | Profile the SDK reads as. Without it, the default credential chain.      |
 | `aws_region`    | no       | Region of the secret. Without it, the profile's region.                  |
@@ -201,7 +201,7 @@ secrets:
 | Key                 | Required | Description                                                          |
 |---------------------|----------|----------------------------------------------------------------------|
 | `name`              | yes      | Shown in the pane. Unique across all groups.                         |
-| `description`       | no       | Shown in the box under the list.                                     |
+| `description`       | no       | Shown in the list and in the box under it.                           |
 | `database`          | yes      | The `.kdbx` file. `~` is expanded.                                   |
 | `entry`             | no       | One entry, by its path in the database: `Group/Sub/Title`, leaving out the root group. Without it, den lists entries to pick from. |
 | `group`             | no       | With no `entry`: list only the entries under this group, including subgroups. Can't be combined with `entry`. |
@@ -296,7 +296,7 @@ secrets:
 | Key           | Required | Description                                                          |
 |---------------|----------|----------------------------------------------------------------------|
 | `name`        | yes      | Shown in the pane. Unique across all groups.                         |
-| `description` | no       | Shown in the box under the list.                                     |
+| `description` | no       | Shown in the list and in the box under it.                           |
 | `address`     | no       | Exported as `VAULT_ADDR`. Without it, your environment's is used.    |
 | `namespace`   | no       | Exported as `VAULT_NAMESPACE` (Vault Enterprise / HCP).              |
 | `ca_cert`     | no       | Exported as `VAULT_CACERT`, for a server with a private CA. `~` is expanded. |
@@ -375,9 +375,9 @@ den never handles Vault credentials. The `vault` CLI finds your token in
 
 ### Status
 
-The status next to each secret is worked out without decrypting, or calling AWS or
-the Vault server.
-It checks, in order:
+The list's STATUS column is worked out without decrypting, or calling AWS or the
+Vault server. A long reason is cut there; the details box shows it whole, in a
+`Status` row, for the selected secret. It checks, in order:
 
 | Status                                   | Meaning                                                                 |
 |------------------------------------------|-------------------------------------------------------------------------|
@@ -440,6 +440,27 @@ Select **Secrets** in the left menu and press `→` or `Enter` to focus the list
 | `R`     | Reload the config                                             |
 | `h` / `?` | [Shortcuts pop-up](../shortcuts/README.md)                  |
 
+### The list
+
+The list is a table with one row per secret, in the order `den.yaml` gives them:
+
+| Column        | Shows                                                                      |
+|---------------|----------------------------------------------------------------------------|
+| `STATUS`      | `● ready`, or `✕` and why not ([Status](#status)). A long reason is cut; the details box has all of it. |
+| `NAME`        | The secret's `name`, in bold on the selected row                           |
+| `TYPE`        | The provider: `sops`, `aws secrets manager`, `keepassxc` or `vault`        |
+| `GIT`         | For a SOPS file in a git working copy, its state ([Files in git](#files-in-git-sops)), and `⎇ <branch>` while it is read as [another branch](#a-file-on-another-branch-sops) |
+| `PROFILE`     | Whose credentials a read uses: the `aws_profile`, `env` for the profile your environment sets (a KMS key, Secrets Manager), or the Vault server (`address` without its scheme, or `VAULT_ADDR`). Never a credential. |
+| `LOCATION`    | The file, secret ID, database entry or Vault path. A long one is cut at its start, so the file name stays. |
+| `DESCRIPTION` | The secret's `description`                                                 |
+
+A column with nothing in it is left out: `GIT` when no secret is in a git working
+copy, `PROFILE` and `DESCRIPTION` when no secret has one. A narrow pane gives up
+`DESCRIPTION` first, then `PROFILE`, `TYPE` and `LOCATION`. `STATUS`, `NAME` and
+`GIT` stay, and `GIT` is never cut: a cut branch name would hide that the values
+are not your working copy's. A list taller than the pane scrolls with the cursor,
+with `↑ N more` and `↓ N more` above and below. A click on a row selects it.
+
 The details box under the list shows the selected secret's settings. Its dots
 match the toggles in the VPN and Tunnel panes, green when on: **Auto reveal**
 for every secret, and **Remember password** for KeePassXC entries.
@@ -479,15 +500,16 @@ pushes; until your clone pulls, the old value still opens as `ready`, and you fi
 out when a login fails. The reverse happens too: after `e` the file is changed in
 your clone and still needs a commit and a push.
 
-So for a file in a git working copy, the list shows a second status beside `ready`:
-readable and up to date are two different things.
+So for a file in a git working copy, the list's `GIT` column shows where it stands,
+apart from `STATUS`: readable and up to date are two different things.
 
 ```
-  SOPS
-  ● payments dev     ready   ↓ outdated
-  ● payments prod    ready   ✓ up to date
-  ● billing dev      ready   ✎ not committed
-  ● local env        ready
+   STATUS     NAME           TYPE  GIT              LOCATION
+   ─────────────────────────────────────────────────────────────────────────────
+ ▸ ● ready    payments dev   sops  ↓ outdated       …crets/payments-dev.enc.yaml
+   ● ready    payments prod  sops  ✓ up to date     …rets/payments-prod.enc.yaml
+   ● ready    billing dev    sops  ✎ not committed  …ecrets/billing-dev.enc.yaml
+   ● ready    local env      sops                   ~/.config/den/local.enc.env
 ```
 
 den finds the working copy by looking for `.git` above the file, without running
@@ -627,7 +649,7 @@ shows only the marked keys. A banner says which version is on screen:
 With `a`, the changed key reads `~ db.password  battery-staple → tr0ub4dor-3`. `y`
 copies the branch's value.
 
-The list marks the secret `⎇ feat/rotate-payments`, and the details box adds a
+The list's `GIT` column marks the secret `⎇ feat/rotate-payments`, and the details box adds a
 `Viewing` row with the newest commit on the branch that changed the file. The choice
 is per secret and lasts the session: it survives leaving the pane, while the
 decrypted values, the branch's and the base's, are dropped as always. A config

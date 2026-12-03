@@ -45,10 +45,11 @@ New to den? The [Quickstart](docs/quickstart/README.md) goes from a fresh machin
 
 ## Supported Secret Providers
 
-The 🔐 Secrets panel lists the secrets configured under `secrets:` in `den.yaml`,
-grouped by provider. Each provider reuses the login you already have, whether its
-CLI's own login or your AWS profile. `den.yaml` only refers to secrets and never
-holds their values. Full details are in [docs/secrets](docs/secrets/README.md).
+The 🔐 Secrets panel lists the secrets configured under `secrets:` in `den.yaml` in
+one table: each one's status, provider, git state, profile and location. Each
+provider reuses the login you already have, whether its CLI's own login or your AWS
+profile. `den.yaml` only refers to secrets and never holds their values. Full
+details are in [docs/secrets](docs/secrets/README.md).
 
 | Provider | `den.yaml` group | How den reads it | Edit | Needs |
 |----------|------------------|------------------|------|-------|
