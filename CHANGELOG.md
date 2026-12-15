@@ -7,7 +7,7 @@
 `winget install lukaszgard.den` on Windows, and `.deb`, `.rpm`, `.apk` and Arch packages on every
 release page. A den installed this way is upgraded by its package manager: the Updates panel
 still says when a newer release is out, and gives that manager's command in place of installing
-it.
+it. This release is also built with Go 1.27.5, for five fixes in Go's HTTP and JSON code.
 
 ### 📦 Install and updates
 
@@ -34,6 +34,16 @@ it.
   `updates.pin` and `updates.channel` do not apply to such a den.
 - The install script and `install.ps1` work as before, and den keeps upgrading a den they
   installed itself.
+
+### 🔌 Data stores and tunnels
+
+- Built with Go 1.27.5, which fixes five vulnerabilities in Go's standard library that den's code
+  reaches: excessive CPU use in `net/http` (`httputil.ReverseProxy` forwarding many trailers,
+  GO-2026-7052, and IDNA processing, GO-2026-7051), HTTP/2 connections through an HTTPS proxy
+  pooled under the target's name (GO-2026-7049), excessive allocations parsing media types
+  (GO-2026-7037) and excessive memory use from unused JSON decoding errors (GO-2026-7038). They
+  touched the local SigV4 proxy that OpenSearch and Neptune connections go through, update
+  checks and AWS API calls.
 
 ## [1.13.0] - 2026-12-02
 
