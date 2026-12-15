@@ -237,6 +237,22 @@ show_notes() {
 	printf '%s\n' "$1" | sed 's/^/  | /'
 }
 
+# .goreleaser.yaml's cask writes hooks.post.install_steps, which GoReleaser
+# reads from 2.19 on; an older one rejects the file.
+check_goreleaser() {
+	command -v goreleaser >/dev/null || die "goreleaser not found: brew install goreleaser"
+	v=$(goreleaser --version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}//p')
+	major=${v%%.*}
+	minor=${v#*.}
+	minor=${minor%%.*}
+	case "$major.$minor" in
+	*[!0-9.]* | .* | *.) die "cannot read goreleaser's version ('$v')" ;;
+	esac
+	if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 19 ]; }; then
+		die "goreleaser $v is too old: .goreleaser.yaml needs 2.19 or newer (brew upgrade goreleaser)"
+	fi
+}
+
 # The repo's web URL, from origin (git@host:owner/repo.git or https://...).
 repo_url() {
 	git remote get-url origin | sed -E 's#^[^@/]+@([^:]+):#https://\1/#; s#^ssh://[^@]+@#https://#; s#\.git$##'
@@ -289,6 +305,7 @@ Draft it with: make release-draft VERSION=$version [REF=<feature branch>]"
 	make check
 
 	step "GoReleaser dry run"
+	check_goreleaser
 	goreleaser check
 	make snapshot
 	for os in darwin linux windows; do
@@ -300,13 +317,32 @@ Draft it with: make release-draft VERSION=$version [REF=<feature branch>]"
 			name=${1#dist/}
 			grep -q " $name\$" dist/checksums.txt || die "$name is missing from dist/checksums.txt"
 			if [ "$ext" = zip ]; then
-				unzip -Z1 "$1" | grep -qx 'skills/den/SKILL.md' || die "$name has no skills/den/SKILL.md"
+				files=$(unzip -Z1 "$1")
 			else
-				tar -tzf "$1" | grep -qx 'skills/den/SKILL.md' || die "$name has no skills/den/SKILL.md"
+				files=$(tar -tzf "$1")
 			fi
+			# The skill for agents; the completions the cask installs.
+			for want in skills/den/SKILL.md completions/den.bash completions/den.zsh completions/den.fish; do
+				printf '%s\n' "$files" | grep -qx "$want" || die "$name has no $want"
+			done
 			echo "  ok  $name"
 		done
 	done
+	# The Linux packages: unversioned names, which releases/latest/download/ serves.
+	for arch in amd64 arm64; do
+		for ext in deb rpm apk pkg.tar.zst; do
+			name=den_linux_$arch.$ext
+			[ -f "dist/$name" ] || die "no $name in dist/"
+			grep -q " $name\$" dist/checksums.txt || die "$name is missing from dist/checksums.txt"
+			echo "  ok  $name"
+		done
+	done
+	for f in dist/homebrew/Casks/den.rb dist/scoop/den.json; do
+		[ -f "$f" ] || die "GoReleaser wrote no $f"
+		echo "  ok  ${f#dist/}"
+	done
+	grep -q com.apple.quarantine dist/homebrew/Casks/den.rb ||
+		die "the cask does not clear the quarantine bit: macOS would refuse the unsigned den"
 
 	step "Ready to ship v$version"
 	git status --short

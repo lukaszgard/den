@@ -5,6 +5,9 @@ project_name: den
 before:
   hooks:
     - go mod tidy
+    # completions/den.{bash,zsh,fish}: the archives carry them, the cask and
+    # the Linux packages install them.
+    - sh scripts/completions.sh
 
 builds:
   - id: den
@@ -38,6 +41,70 @@ archives:
       - den.yaml
       - skills/den/SKILL.md
       - skills/den/runbooks.md
+      - completions/*
+
+# .deb, .rpm, .apk and Arch packages of the Linux builds. Their names carry no
+# version, so releases/latest/download/den_linux_amd64.deb is always the newest
+# (docs/install). They do not match den_*.tar.gz, which install.sh and
+# scripts/snapshot-mirror.sh read. There is no apt or dnf repository: a newer
+# den is the newer package, installed over this one.
+nfpms:
+  - id: den
+    ids:
+      - den
+    package_name: den
+    file_name_template: "{{ .PackageName }}_{{ .Os }}_{{ .Arch }}{{ .ConventionalExtension }}"
+    vendor: lukaszgard
+    homepage: &homepage https://github.com/lukaszgard/den
+    maintainer: Łukasz Gardoń <lukaszgard@users.noreply.github.com>
+    # One line for every package manager: Homebrew wants it under 80
+    # characters, without a final period.
+    description: &description Tunnels, IAM tokens and runbooks for private AWS data stores, in one TUI
+    license: &license Apache-2.0
+    formats:
+      - deb
+      - rpm
+      - apk
+      - archlinux
+    bindir: /usr/bin
+    contents:
+      - src: README.md
+        dst: /usr/share/doc/den/README.md
+      - src: den.yaml
+        dst: /usr/share/doc/den/den.yaml
+      - src: LICENSE
+        dst: /usr/share/doc/den/LICENSE
+      - src: completions/den.bash
+        dst: /usr/share/bash-completion/completions/den
+        file_info:
+          mode: 0644
+      - src: completions/den.fish
+        dst: /usr/share/fish/vendor_completions.d/den.fish
+        file_info:
+          mode: 0644
+      # Debian's zsh reads packages' completions from vendor-completions and
+      # has no /usr/share/zsh/site-functions in its fpath; the others read
+      # site-functions.
+      - src: completions/den.zsh
+        dst: /usr/share/zsh/vendor-completions/_den
+        packager: deb
+        file_info:
+          mode: 0644
+      - src: completions/den.zsh
+        dst: /usr/share/zsh/site-functions/_den
+        packager: rpm
+        file_info:
+          mode: 0644
+      - src: completions/den.zsh
+        dst: /usr/share/zsh/site-functions/_den
+        packager: apk
+        file_info:
+          mode: 0644
+      - src: completions/den.zsh
+        dst: /usr/share/zsh/site-functions/_den
+        packager: archlinux
+        file_info:
+          mode: 0644
 
 checksum:
   name_template: "checksums.txt"
@@ -55,6 +122,103 @@ release:
   draft: false
   prerelease: auto
   name_template: "v{{.Version}}"
+
+# The package managers below are updated after the release is uploaded:
+# GoReleaser's publish order puts them after the release, so a cask, a bucket
+# manifest or a winget manifest never names a file that is not up yet. A
+# failure among them fails GoReleaser with the release complete; the release
+# workflow turns that into a warning. skip_upload: auto keeps release
+# candidates out of all three. The tokens are read with envOrDefault so that a
+# snapshot (CI, make snapshot) renders the files into dist/ without them.
+
+# brew install lukaszgard/den/den, on macOS and on Linux (Homebrew 4.5+ installs
+# a cask's binary there too). The tap is github.com/lukaszgard/homebrew-den.
+homebrew_casks:
+  - name: den
+    ids:
+      - den
+    description: *description
+    homepage: *homepage
+    license: *license
+    repository:
+      owner: lukaszgard
+      name: homebrew-den
+      branch: main
+      token: '{{ envOrDefault "PACKAGES_GITHUB_TOKEN" "" }}'
+    commit_msg_template: "den {{ .Tag }}"
+    skip_upload: auto
+    completions:
+      bash: completions/den.bash
+      zsh: completions/den.zsh
+      fish: completions/den.fish
+    # den is not signed or notarized, and Homebrew quarantines what a cask
+    # downloads: without this, macOS refuses to run it ("den is damaged").
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/den"]
+          end
+    # brew uninstall --zap: what den writes for itself, its state (run
+    # history, the update skip list) and its data (runbook sources). Never
+    # ~/.config/den, which holds the person's den.yaml, VPN settings and
+    # runbooks. Without a zap, GoReleaser writes zap :not_required, which an
+    # older Homebrew rejects.
+    zap:
+      trash:
+        - ~/.local/state/den
+        - ~/.local/share/den
+
+# scoop bucket add den https://github.com/lukaszgard/scoop-den
+# scoop install den/den
+scoops:
+  - name: den
+    ids:
+      - den
+    description: *description
+    homepage: *homepage
+    license: *license
+    repository:
+      owner: lukaszgard
+      name: scoop-den
+      token: '{{ envOrDefault "PACKAGES_GITHUB_TOKEN" "" }}'
+    commit_msg_template: "den {{ .Tag }}"
+    skip_upload: auto
+
+# winget install lukaszgard.den. Each release pushes its manifests to a branch
+# of the fork lukaszgard/winget-pkgs and opens a pull request into
+# microsoft/winget-pkgs; winget offers the version once Microsoft merges it.
+# Opening a pull request on a repository one is not a member of needs a
+# classic token (public_repo).
+winget:
+  - name: den
+    ids:
+      - den
+    package_identifier: lukaszgard.den
+    publisher: lukaszgard
+    publisher_url: https://github.com/lukaszgard
+    short_description: *description
+    homepage: *homepage
+    license: *license
+    license_url: https://github.com/lukaszgard/den/blob/main/LICENSE
+    release_notes_url: "https://github.com/lukaszgard/den/releases/tag/{{ .Tag }}"
+    tags:
+      - aws
+      - cli
+      - database
+      - tui
+    skip_upload: auto
+    repository:
+      owner: lukaszgard
+      name: winget-pkgs
+      branch: "den-{{ .Version }}"
+      token: '{{ envOrDefault "WINGET_GITHUB_TOKEN" "" }}'
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
 
 changelog:
   sort: asc

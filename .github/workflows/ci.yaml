@@ -82,10 +82,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # The release's GoReleaser (2.19 or newer for the cask's install steps).
+      # Without the package managers' tokens it still renders the cask, the
+      # Scoop and winget manifests and the Linux packages into dist/.
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: "v2.15"
+          version: "v2.20"
           args: release --snapshot --clean --skip=publish
       - run: scripts/snapshot-mirror.sh dist mirror
       - uses: actions/upload-artifact@v7

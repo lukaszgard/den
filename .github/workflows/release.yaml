@@ -55,14 +55,46 @@ jobs:
           go-version-file: repo/go.mod
           cache: true
 
+      # Uploads the release, then opens the winget pull request and updates the
+      # Homebrew tap and the Scoop bucket. GoReleaser fails when any of those
+      # three fails, with the release already complete, so its outcome alone
+      # does not say whether the release is up: the next step checks the
+      # files, and a package manager that failed is a warning at the end.
+      # PACKAGES_GITHUB_TOKEN writes to lukaszgard/homebrew-den and scoop-den;
+      # WINGET_GITHUB_TOKEN, a classic token, pushes to the fork
+      # lukaszgard/winget-pkgs and opens the pull request into
+      # microsoft/winget-pkgs. GoReleaser 2.19 or newer: the cask's
+      # hooks.post.install_steps.
       - uses: goreleaser/goreleaser-action@v7
+        id: goreleaser
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGES_GITHUB_TOKEN: ${{ secrets.PACKAGES_GITHUB_TOKEN }}
+          WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
         with:
           distribution: goreleaser
-          version: "v2.15"
+          version: "v2.20"
           args: release --clean --release-notes ${{ github.workspace }}/release-notes.md
           workdir: "repo"
+
+      # Every file of checksums.txt, and checksums.txt itself, must be on the
+      # release before anything below points at it.
+      - name: Check the release has every file
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f repo/dist/checksums.txt ]; then
+            echo "::error::GoReleaser failed before it wrote checksums.txt; its log says why"
+            exit 1
+          fi
+          assets=$(gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
+          for f in checksums.txt $(awk '{ print $2 }' repo/dist/checksums.txt); do
+            if ! printf '%s\n' "$assets" | grep -qxF "$f"; then
+              echo "::error::$f is not on the release; GoReleaser's log says why"
+              exit 1
+            fi
+          done
 
       # latest.json is what an S3 mirror's Updates check and the install scripts'
       # latest lookup read. It goes up after the archives and before the scripts
@@ -85,6 +117,25 @@ jobs:
           esac
           gh release upload "${{ github.ref_name }}" repo/CHANGELOG.md repo/scripts/install.sh repo/scripts/install.ps1 \
             --repo "${{ github.repository }}" --clobber
+
+      # The release is complete and a package manager missed it. The run stays
+      # green, so releases.json still goes up; the manifests GoReleaser wrote
+      # are kept so a person can commit the missing one by hand (re-running
+      # the job would collide with the release's uploaded files).
+      - name: Keep the package manager manifests
+        if: steps.goreleaser.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-manifests
+          path: |
+            repo/dist/homebrew/
+            repo/dist/scoop/
+            repo/dist/winget/
+          retention-days: 30
+      - name: Warn about a package manager GoReleaser could not update
+        if: steps.goreleaser.outcome == 'failure'
+        run: |
+          echo "::warning::${GITHUB_REF_NAME} is released, but GoReleaser could not update the Homebrew tap (lukaszgard/homebrew-den), the Scoop bucket (lukaszgard/scoop-den) or the winget pull request: the goreleaser step's log says which. Check the PACKAGES_GITHUB_TOKEN and WINGET_GITHUB_TOKEN secrets, then commit the missing manifest from this run's package-manifests artifact by hand."
 
   # releases.json, the list the version picker reads, goes up once the release
   # is published: it names this release too.
