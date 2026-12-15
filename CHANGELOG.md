@@ -15,7 +15,7 @@ it. This release is also built with Go 1.27.5, for five fixes in Go's HTTP and J
   on Linux (Homebrew 4.5 or newer). It is the release's own binary, with its quarantine flag
   cleared, so macOS starts it without a Gatekeeper dialog. `brew uninstall --zap` also removes
   den's run history, update skip list and runbook sources, never `~/.config/den`.
-- Scoop: `scoop bucket add den https://github.com/lukaszgard/scoop-den`, then
+- Scoop: `scoop bucket add den https://github.com/lukaszgard/homebrew-den`, then
   `scoop install den/den`. winget: `winget install lukaszgard.den`, once Microsoft has merged the release into
   winget-pkgs, which can take a few days.
 - Linux packages: `den_linux_amd64.deb`, `.rpm`, `.apk` and `.pkg.tar.zst` (and `arm64`) on every

@@ -182,7 +182,7 @@ of `den` with `logs.level: trace`, with and without `GITHUB_TOKEN`, then `h` in 
    Closes the gap that today `checksums.txt` sits beside the archive and guards against
    corruption, not against a tampered release.
 2. **Package managers.** *Done (2026-12): a Homebrew cask for macOS and Linux
-   (`homebrew_casks`, tap `lukaszgard/homebrew-den`), a Scoop bucket (`lukaszgard/scoop-den`),
+   (`homebrew_casks`, tap `lukaszgard/homebrew-den`), a Scoop bucket (its `bucket/` folder),
    winget (a pull request into `microsoft/winget-pkgs` per release) and `.deb`, `.rpm`,
    `.apk` and Arch packages on the release page; tokens `PACKAGES_GITHUB_TOKEN` and
    `WINGET_GITHUB_TOKEN`. The updater detects a binary a package manager owns

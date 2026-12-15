@@ -119,7 +119,7 @@ brew install lukaszgard/den/den
 
 ```powershell
 # Windows (Scoop)
-scoop bucket add den https://github.com/lukaszgard/scoop-den
+scoop bucket add den https://github.com/lukaszgard/homebrew-den
 scoop install den/den
 
 # Windows (winget)

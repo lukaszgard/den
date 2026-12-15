@@ -8,7 +8,7 @@ Everything den shows comes from one file, `den.yaml`: the environments your data
 
 ## What you can do
 
-- Install den itself with one command on a new machine: `brew install lukaszgard/den/den` on macOS and Linux, `scoop bucket add den https://github.com/lukaszgard/scoop-den` then `scoop install den/den`, or `winget install lukaszgard.den` on Windows; the package manager then upgrades den too.
+- Install den itself with one command on a new machine: `brew install lukaszgard/den/den` on macOS and Linux, `scoop bucket add den https://github.com/lukaszgard/homebrew-den` then `scoop install den/den`, or `winget install lukaszgard.den` on Windows; the package manager then upgrades den too.
 - Or with the install script, which den then upgrades itself: `curl -fsSL https://github.com/lukaszgard/den/releases/latest/download/install.sh | sh` (`install.ps1` on Windows). Linux packages (`.deb`, `.rpm`, `.apk`, Arch) are on every release page.
 - Have den write a first `den.yaml` from what one AWS profile can see: the SSM bastions and the data stores behind them, one service each.
 - Get completion, descriptions and validation in your editor from den's JSON Schema, so a misspelt key is underlined before den loads it.

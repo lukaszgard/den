@@ -25,7 +25,7 @@ brew install lukaszgard/den/den
   {{< /tab >}}
   {{< tab name="Scoop" >}}
 ```powershell
-scoop bucket add den https://github.com/lukaszgard/scoop-den
+scoop bucket add den https://github.com/lukaszgard/homebrew-den
 scoop install den/den
 ```
   {{< /tab >}}
