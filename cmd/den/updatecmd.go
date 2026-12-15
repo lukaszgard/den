@@ -129,6 +129,10 @@ type updateReport struct {
 	Channel   string `json:"channel"`
 	Pin       string `json:"pin,omitempty"`
 	Source    string `json:"source"`
+	// ManagedBy names the package manager that installed this den, which
+	// upgrades it in den update install's place, with Upgrade.
+	ManagedBy string `json:"managed_by,omitempty"`
+	Upgrade   string `json:"upgrade,omitempty"`
 }
 
 func (u updater) report(res update.CheckResult) updateReport {
@@ -149,7 +153,20 @@ func (u updater) report(res update.CheckResult) updateReport {
 			r.Yanked = rel.Yanked
 		}
 	}
+	if mg, ok := managedInstall(); ok {
+		r.ManagedBy, r.Upgrade = mg.Name, mg.Upgrade
+	}
 	return r
+}
+
+// managedInstall reports the package manager that installed this den, if
+// one did: den update install then leaves the upgrade to it.
+func managedInstall() (update.Managed, bool) {
+	exe, err := denExecutable()
+	if err != nil {
+		return update.Managed{}, false
+	}
+	return update.ManagerOf(exe)
 }
 
 func writeUpdateReport(w io.Writer, r updateReport) {
@@ -167,7 +184,12 @@ func writeUpdateReport(w io.Writer, r updateReport) {
 	if r.Why != "" {
 		fmt.Fprintf(w, "  %s\n", r.Why)
 	}
-	if r.Direction != "none" {
+	switch {
+	case r.Direction == "none":
+	case r.ManagedBy != "":
+		mg := update.Managed{Name: r.ManagedBy, Upgrade: r.Upgrade}
+		fmt.Fprintf(w, "  %s installed this den; %s\n", r.ManagedBy, mg.Instruction())
+	default:
 		fmt.Fprintln(w, "  install it with: den update install")
 	}
 }
@@ -285,13 +307,26 @@ VERSION is a downgrade, the way off a bad release; --skip-current then keeps
 update checks from offering the version you leave again.
 
 It asks first at a terminal; anywhere else it needs --yes. It does not restart
-anything: the next den you start is the new one.`,
+anything: the next den you start is the new one.
+
+A den installed by Homebrew, Scoop, winget or a Linux package belongs to that
+package manager, which upgrades it: install then changes nothing and prints
+the manager's command.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 			u, err := newUpdater(cmd.ErrOrStderr())
 			if err != nil {
 				return err
+			}
+			exe, err := denExecutable()
+			if err != nil {
+				return fmt.Errorf("resolve binary: %w", err)
+			}
+			// Before any download: replacing the binary would go behind the
+			// manager's back, and its next upgrade would undo it.
+			if mg, ok := update.ManagerOf(exe); ok {
+				return fmt.Errorf("%s installed this den (%s); %s", mg.Name, exe, mg.Instruction())
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), updateInstallTimeout)
 			defer cancel()
@@ -309,10 +344,6 @@ anything: the next den you start is the new one.`,
 			}
 			if !u.src.CanInstall(rel) {
 				return fmt.Errorf("%s has no %s build to install", rel.Version, rel.Archive)
-			}
-			exe, err := denExecutable()
-			if err != nil {
-				return fmt.Errorf("resolve binary: %w", err)
 			}
 			plan := u.plan(rel, exe, down, skipCurrent)
 			if yes {

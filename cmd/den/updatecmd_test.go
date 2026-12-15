@@ -288,3 +288,43 @@ func TestUpdateReadsTheUpdatesBlockOfABrokenConfig(t *testing.T) {
 		t.Fatalf("den update with a broken den.yaml = %q, %v", out, err)
 	}
 }
+
+// A den Homebrew installed is Homebrew's to upgrade: install refuses before it
+// downloads anything and names brew's command, which den update shows too.
+func TestUpdateInstallLeavesAPackageManagersDenAlone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Homebrew does not install on Windows")
+	}
+	cfg, _ := updateEnv(t, "0.0.1", "")
+	exe := filepath.Join(t.TempDir(), "Caskroom", "den", "0.0.1", "den")
+	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("den 0.0.1"), 0o755); err != nil { //nolint:gosec // a stand-in binary
+		t.Fatal(err)
+	}
+	denExecutable = func() (string, error) { return exe, nil } // updateEnv's cleanup restores it
+
+	for _, args := range [][]string{{"update", "install", "--yes"}, {"update", "install", "v0.0.2", "--yes"}} {
+		_, err := runDen(t, append(args, "-c", cfg)...)
+		if err == nil || !strings.Contains(err.Error(), "Homebrew installed this den") ||
+			!strings.Contains(err.Error(), "brew upgrade lukaszgard/den/den") {
+			t.Fatalf("%v = %v, want a refusal naming brew upgrade", args, err)
+		}
+	}
+	if got := installed(t, exe); got != "den 0.0.1" {
+		t.Fatalf("den update install replaced Homebrew's den: %q", got)
+	}
+
+	out, err := runDen(t, "update", "-c", cfg)
+	if err != nil || !strings.Contains(out, "den v0.0.2 is available") ||
+		!strings.Contains(out, "Homebrew installed this den; upgrade with: brew upgrade lukaszgard/den/den") ||
+		strings.Contains(out, "den update install") {
+		t.Fatalf("den update = %q, %v; want the newer version and brew's command", out, err)
+	}
+	out, err = runDen(t, "update", "--json", "-c", cfg)
+	var r updateReport
+	if err != nil || json.Unmarshal([]byte(out), &r) != nil || r.ManagedBy != "Homebrew" || r.Upgrade != "brew upgrade lukaszgard/den/den" {
+		t.Fatalf("den update --json = %s, %v", out, err)
+	}
+}
