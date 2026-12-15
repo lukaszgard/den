@@ -128,8 +128,11 @@ release:
 # manifest or a winget manifest never names a file that is not up yet. A
 # failure among them fails GoReleaser with the release complete; the release
 # workflow turns that into a warning. skip_upload: auto keeps release
-# candidates out of all three. The tokens are read with envOrDefault so that a
-# snapshot (CI, make snapshot) renders the files into dist/ without them.
+# candidates out of all three. GoReleaser reads a repository token only as one
+# {{ .Env.NAME }} and nothing else (goreleaser_test.go holds them to it), and
+# only when it publishes: a snapshot (CI, make snapshot) renders the files into
+# dist/ without the tokens. The release workflow always sets both variables,
+# empty when a secret is missing.
 
 # brew install lukaszgard/den/den, on macOS and on Linux (Homebrew 4.5+ installs
 # a cask's binary there too). The tap is github.com/lukaszgard/homebrew-den.
@@ -144,7 +147,7 @@ homebrew_casks:
       owner: lukaszgard
       name: homebrew-den
       branch: main
-      token: '{{ envOrDefault "PACKAGES_GITHUB_TOKEN" "" }}'
+      token: "{{ .Env.PACKAGES_GITHUB_TOKEN }}"
     commit_msg_template: "den {{ .Tag }}"
     skip_upload: auto
     completions:
@@ -181,7 +184,7 @@ scoops:
     repository:
       owner: lukaszgard
       name: scoop-den
-      token: '{{ envOrDefault "PACKAGES_GITHUB_TOKEN" "" }}'
+      token: "{{ .Env.PACKAGES_GITHUB_TOKEN }}"
     commit_msg_template: "den {{ .Tag }}"
     skip_upload: auto
 
@@ -212,7 +215,7 @@ winget:
       owner: lukaszgard
       name: winget-pkgs
       branch: "den-{{ .Version }}"
-      token: '{{ envOrDefault "WINGET_GITHUB_TOKEN" "" }}'
+      token: "{{ .Env.WINGET_GITHUB_TOKEN }}"
       pull_request:
         enabled: true
         base:
