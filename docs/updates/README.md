@@ -19,6 +19,11 @@ offering a bad version back: a person **skips** it on their machine, a team
 **yank** a release for everyone. `updates.channel: prerelease` offers release
 candidates too, for the people who try a release before it ships.
 
+A den installed by a **package manager** (Homebrew, Scoop, winget or a Linux
+package) is upgraded by that package manager, not by den: the check still says
+when a newer release is out, and the pane gives the command that upgrades den.
+See [Installed by a package manager](#installed-by-a-package-manager).
+
 A restart is a quit followed by a fresh start, so it **closes every open
 connection**: tunnels, IAM tokens, Docker Compose environments and the VPN.
 Nothing reconnects by itself, and bringing the VPN back means another SAML
@@ -87,7 +92,8 @@ The versions a person skips are not in `den.yaml`: they are that machine's own, 
   pane and press `c`.
 - **Install:** write access to the directory den is installed in. den swaps
   the binary with a rename next to it, so a den under a root-owned directory
-  needs a manual install (the pane shows the commands).
+  needs a manual install (the pane shows the commands). A den a package manager
+  installed is upgraded by it instead.
 
 ## Usage
 
@@ -95,6 +101,7 @@ The versions a person skips are not in `den.yaml`: they are that machine's own, 
 |-----|-------|--------|
 | `c` | Updates | Check for a new version |
 | `i` | Updates | Download, verify and install it |
+| `y` | Updates, den installed by a package manager | Copy the package manager's upgrade command |
 | `y` | restart prompt | Restart into the installed version now |
 | `n` / `esc` | restart prompt | Later: keep running the old version |
 | `r` | after an install | Open the restart prompt again |
@@ -124,6 +131,35 @@ CLI's cache.
 On Windows den cannot replace itself in place: after an install, quit and
 start den again.
 
+### Installed by a package manager
+
+den asks the path of its own binary who installed it, and leaves the upgrade to
+that package manager when one did: replacing the binary would go behind its
+back, its records would name a version that is no longer there, and its next
+upgrade would undo the install. A package's `/usr/bin/den` is not den's to write
+anyway.
+
+| Installed by | den's binary | Upgrade with |
+|--------------|--------------|--------------|
+| Homebrew | `…/Caskroom/den/…` (`…/Cellar/den/…` for a formula) | `brew upgrade lukaszgard/den/den` |
+| Scoop | `$SCOOP\apps\den\…` or `$SCOOP_GLOBAL\apps\den\…` | `scoop update den` |
+| winget | `…\WinGet\Packages\lukaszgard.den_…\` | `winget upgrade lukaszgard.den` |
+| A `.deb` | `/usr/bin/den` on Debian or Ubuntu | `curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.deb && sudo apt install ./den_linux_amd64.deb` |
+| An `.rpm` | `/usr/bin/den` on Fedora or RHEL | `sudo dnf install https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.rpm` |
+| Another Linux package | `/usr/bin/den` elsewhere (Arch, Alpine) | the newer package from the [latest release](https://github.com/lukaszgard/den/releases/latest) |
+
+Such a den still checks for a newer release when it starts. The pane then says
+who installed den and shows the command, `y` copies it, and `i` installs
+nothing. The version picker lists every release and their notes, but `enter`
+only says who upgrades den. From a shell, `den update` prints the command where
+it would suggest `den update install`, `den update --json` names it
+(`managed_by`, `upgrade`), and `den update install` refuses before it downloads
+anything.
+
+`updates.pin` and `updates.channel` do not apply: a package manager installs
+the newest release it knows, and none of them offers release candidates.
+Install a given version with the scripts instead ([Install](../install/README.md)).
+
 ### Choosing a version
 
 `v` lists every published release, newest first:
@@ -144,7 +180,7 @@ start den again.
 | Key | Action |
 |-----|--------|
 | `↑` `↓` / `k` `j` | Move |
-| `enter` | Install the release under the cursor, after a question |
+| `enter` | Install the release under the cursor, after a question; on a den a package manager installed, say who upgrades it |
 | `s` | Its release notes (`esc` or `s` closes them) |
 | `x` | Skip it in update checks on this machine, or stop skipping it |
 | `p` | Show or hide release candidates (shown on the prerelease channel) |

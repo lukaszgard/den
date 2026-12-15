@@ -4,7 +4,7 @@ Install new den releases from inside den
 
 ## What it is
 
-The Updates panel keeps den current. den checks for a newer release when it starts; installing it downloads the archive, verifies it against the release's checksums and replaces the running binary. On macOS and Linux den then offers to restart into the new version. Releases come from this project's GitHub Releases, or from an S3 bucket when `updates:` names one. The version picker installs any published release, an older one too, which is the way off a bad release.
+The Updates panel keeps den current. den checks for a newer release when it starts; installing it downloads the archive, verifies it against the release's checksums and replaces the running binary. On macOS and Linux den then offers to restart into the new version. Releases come from this project's GitHub Releases, or from an S3 bucket when `updates:` names one. The version picker installs any published release, an older one too, which is the way off a bad release. A den installed by Homebrew, Scoop, winget or a Linux package is upgraded by that package manager instead: the panel still says when a newer release is out, and gives the command that upgrades it.
 
 ## What you can do
 
@@ -17,7 +17,9 @@ The Updates panel keeps den current. den checks for a newer release when it star
 - Hold the whole team on a tested version with `updates.pin`, or try release candidates with `updates.channel: prerelease`.
 - Do the same from a shell: `den update` says what is offered and why, `den update list` lists the releases, `den update install VERSION` installs one, and `den update skip VERSION` skips one.
 - Copy the commands to install by hand, when den cannot write to its own folder.
+- On a den a package manager installed, see who installed it and its upgrade command, such as `brew upgrade lukaszgard/den/den`, and copy the command with `y`.
 - Install den on another machine, or pin a version, with the install script: `curl -fsSL https://github.com/lukaszgard/den/releases/latest/download/install.sh | sh -s -- --version v1.0.0` (`install.ps1` on Windows).
+- Or install it with a package manager, which then upgrades it: `brew install lukaszgard/den/den` on macOS and Linux, `scoop install den/den` after `scoop bucket add den https://github.com/lukaszgard/scoop-den`, or `winget install lukaszgard.den` on Windows.
 - Keys: press `h` in the Updates panel.
 
 ## Before you start
@@ -79,6 +81,8 @@ updates:
 - A restart closes every connection den has open, the VPN included, and nothing reconnects by itself.
 - On Windows den cannot replace itself while it runs: quit and start it again after installing.
 - A den in a root-owned folder cannot update itself; the panel shows the commands to install by hand.
+- A den installed by a package manager is never installed over: `i`, the version picker and `den update install` leave the upgrade to it. `updates.pin` and `updates.channel` do not apply to it.
+- The Linux packages have no apt or dnf repository: `apt upgrade` does not see den, so an upgrade is the newer package installed with the same command.
 - The changelog shown is the running den's, with only the newer release's notes added on top.
 - Skip, pin and yank work in dens from 1.8.0, the first with the picker: a downgrade to an older den lands on one that offers the latest release again, whatever is skipped, pinned or yanked.
 - A skip belongs to one machine; for the whole team, pin the version in `den.yaml`.
@@ -93,6 +97,7 @@ updates:
 - "GitHub's rate limit was reached": the check went through the API, which allows 60 requests an hour per IP without a token; set `GITHUB_TOKEN` to raise it, or unset it so den reads the release feed.
 - `GITHUB_TOKEN` errors: the variable is missing in the shell den was started from, or lacks access to the releases.
 - The install fails with a permission error: den cannot write next to its binary; use the manual commands.
+- "Homebrew installed this den" (or Scoop, winget, apt, dnf) from `den update install`: den was installed by that package manager, which upgrades it; run the command den names.
 - "updates.pin vX is not a published release": the pin names a version that was never released, or a release candidate the check cannot see; fix the pin in `den.yaml`.
 - "no releases.json published … copy releases.json": the S3 mirror has not copied the release list; copy it from the latest GitHub release next to `latest.json`.
 - A release keeps being offered after a downgrade: it was not skipped; press `x` on it in the picker, or run `den update skip VERSION`.

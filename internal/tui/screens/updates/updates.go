@@ -96,13 +96,22 @@ type Model struct {
 	skipAfter string
 	// newSource builds the release source; update.NewSource but in tests.
 	newSource func(*config.UpdatesConfig) update.Source
+	// managed is the package manager that installed this den, which upgrades
+	// it in place of an install; nil when den replaces its own binary.
+	managed *update.Managed
 }
 
 // New creates an Updates pane. active lists the connections a restart would
 // close; nil means none.
 func New(version string, cfg *config.UpdatesConfig, logger *applog.Logger, active func() []string, width, height int) Model {
-	return Model{version: version, updatesCfg: cfg, logger: logger, active: active, width: width, height: height,
+	m := Model{version: version, updatesCfg: cfg, logger: logger, active: active, width: width, height: height,
 		newSource: update.NewSource}
+	if exe, err := update.Executable(); err == nil {
+		if mg, ok := update.ManagerOf(exe); ok {
+			m.managed = &mg
+		}
+	}
+	return m
 }
 
 // WithPrefs keeps the skip list in path, this machine's updates.json.
@@ -322,10 +331,29 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 			if m.state != stateUpdateAvailable && m.state != stateInstallError {
 				break
 			}
+			if m.managed != nil {
+				return m, m.flashManaged()
+			}
 			return m.install(m.release, "")
+		case "y":
+			if m.managed != nil {
+				return m, components.Copy(m.managed.Upgrade, "Copied: "+m.managed.Upgrade)
+			}
 		}
 	}
 	return m, nil
+}
+
+// managedLine says who installed this den and how it is upgraded.
+func (m Model) managedLine() string {
+	return "Installed by " + m.managed.Name + " — " + m.managed.Instruction()
+}
+
+// flashManaged is the answer to an install key when a package manager owns
+// den: it upgrades den, not this pane. A warning, as nothing was installed.
+func (m Model) flashManaged() tea.Cmd {
+	text := m.managed.Name + " installed den and upgrades it — y copies the command"
+	return func() tea.Msg { return msgs.StatusFlashMsg{Text: text, Warn: true} }
 }
 
 // install starts installing rel through the step chain. skip, when set, is
@@ -378,6 +406,9 @@ func (m Model) View(width, height int, focused bool) string {
 	if pin := m.pin(); pin != "" {
 		versionText += "  ·  pinned to " + update.Canonical(pin) + " (updates.pin)"
 	}
+	if m.managed != nil {
+		versionText += "  ·  installed by " + m.managed.Name
+	}
 	versionLine := lipgloss.NewStyle().
 		Foreground(lipgloss.Color("#9B9B9B")).
 		Padding(0, 2).
@@ -427,6 +458,14 @@ func (m Model) View(width, height int, focused bool) string {
 		// box, which scrolls.
 		if m.newNotes() {
 			lines = append(lines, "", dim.Render("What's new: press ")+code.Render("s"))
+		}
+		// The package manager's records name the version it installed: den
+		// leaves the upgrade to it rather than replace the binary.
+		if m.managed != nil {
+			lines = append(lines, "", dim.Render("Installed by "+m.managed.Name+" — "+m.managed.How()+":"),
+				code.Render("   "+m.managed.Upgrade))
+			statusLines = append(statusLines, lines...)
+			break
 		}
 		lines = append(lines, "", dim.Render("1. Download the release archive:"))
 		for _, cmd := range downloadCmds {
@@ -519,6 +558,8 @@ func (m Model) View(width, height int, focused bool) string {
 			keys = []components.HelpKey{{Key: "y", Text: "restart now"}, {Key: "n", Text: "later"}}
 		case m.state == stateInstallDone && update.CanReexec:
 			keys = []components.HelpKey{{Key: "r", Text: "restart"}, check, changelog, versions, help}
+		case m.state == stateUpdateAvailable && m.managed != nil:
+			keys = []components.HelpKey{check, {Key: "y", Text: "copy upgrade command"}, changelog, versions, help}
 		case m.state == stateUpdateAvailable || m.state == stateInstallError:
 			keys = []components.HelpKey{check, {Key: "i", Text: "install"}, changelog, versions, help}
 		}
@@ -672,16 +713,35 @@ func (m Model) renderHelp(width, height int) string {
 		"",
 	}
 	lines = append(lines, authLines...)
-	lines = append(lines,
-		"",
-		head.Render("Keys"),
-		"",
-		dim.Render("  c   check for latest release"),
+	if m.managed != nil {
+		lines = append(lines,
+			"",
+			head.Render("Installed by "+m.managed.Name),
+			"",
+			dim.Render(m.managed.Name+" upgrades this den, not this panel: it would"),
+			dim.Render("otherwise list a version that is no longer there. The"),
+			dim.Render("check still says when a newer den is out; "+m.managed.How()+":"),
+			code.Render("  "+m.managed.Upgrade),
+			dim.Render("updates.pin and updates.channel do not apply."),
+		)
+	}
+	install := []string{
 		dim.Render("  i   auto-install latest release"),
 		dim.Render("  v   pick any version to install, older ones too"),
 		dim.Render("      (s notes, x skip in checks, p release candidates)"),
 		dim.Render("  r   restart into the installed version"),
 		dim.Render("      (closes every open connection)"),
+	}
+	if m.managed != nil {
+		install = []string{
+			dim.Render("  y   copy the " + m.managed.Name + " upgrade command"),
+			dim.Render("  v   list every version (s notes, x skip in checks,"),
+			dim.Render("      p release candidates)"),
+		}
+	}
+	lines = append(lines, "", head.Render("Keys"), "", dim.Render("  c   check for latest release"))
+	lines = append(lines, install...)
+	lines = append(lines,
 		dim.Render("  h   toggle this help"),
 		dim.Render("  esc close this help"),
 	)

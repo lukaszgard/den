@@ -213,6 +213,8 @@ func (m Model) pickerKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			switch {
 			case update.SameVersion(rel.Version, m.version):
 				p.note = rel.Version + " is the version you run"
+			case m.managed != nil:
+				p.note = m.managedLine()
 			case !m.source().CanInstall(rel):
 				p.note = fmt.Sprintf("%s has no %s/%s build to install", rel.Version, runtime.GOOS, runtime.GOARCH)
 			default:
@@ -381,6 +383,10 @@ func (m Model) renderPicker(width, height int, focused bool) string {
 		}
 		keys = []components.HelpKey{{Key: "↑↓", Text: "move"}, {Key: "enter", Text: "install"}, {Key: "s", Text: "notes"},
 			{Key: "x", Text: "skip"}, pre, {Key: "esc", Text: "close"}}
+		if m.managed != nil {
+			// enter only says who upgrades den.
+			keys = append(keys[:1], keys[2:]...)
+		}
 	}
 
 	note := ""

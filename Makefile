@@ -59,7 +59,7 @@ generate: ## Regenerate files made from code: the den.yaml schema, docs/config, 
 
 schema: generate ## Same as generate
 
-snapshot: ## Build release archives locally without publishing
+snapshot: ## Build the release archives, Linux packages and package manager manifests into dist/, without publishing (GoReleaser >= 2.19)
 	goreleaser release --snapshot --clean --skip=publish
 
 # A *-steps.tape holds the scenes a GIF tape and its -hd twin both Source; it has no

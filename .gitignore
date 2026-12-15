@@ -8,8 +8,9 @@
 *.so
 *.dylib
 
-# GoReleaser output
+# GoReleaser output, and the shell completions scripts/completions.sh writes for it
 dist/
+/completions/
 
 # Documentation site: Hugo's output and caches
 /site/public/

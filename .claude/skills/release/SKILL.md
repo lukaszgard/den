@@ -9,6 +9,13 @@ Releases are built by `.github/workflows/release.yaml` when a `v*.*.*` tag is pu
 GoReleaser builds macOS/Linux/Windows × amd64/arm64 from the **tagged commit**, publishes
 `checksums.txt` (the in-app updater verifies downloads against it), publishes the
 release page, and attaches `latest.json` (for update checks) and the install scripts.
+The same run builds the Linux packages (`den_linux_<arch>.deb`, `.rpm`, `.apk`,
+`.pkg.tar.zst`) and, once the release is up, updates the package managers: the Homebrew
+cask in `lukaszgard/homebrew-den`, the Scoop manifest in `lukaszgard/scoop-den`, and a
+winget pull request from the fork `lukaszgard/winget-pkgs` into `microsoft/winget-pkgs`
+(secrets `PACKAGES_GITHUB_TOKEN` and `WINGET_GITHUB_TOKEN`). Release candidates reach none
+of the three. A package manager GoReleaser could not update is a **warning** on the run,
+not a failure, with its manifest in the run's `package-manifests` artifact.
 
 The release notes — on the release page and in `latest.json`, which the Updates pane
 shows as "what's new" — are the tag's section of `CHANGELOG.md`, cut out by the
@@ -30,6 +37,8 @@ with a person:
 
 If golangci-lint panics because the local Go is newer than it supports, run `release-prep`
 with the toolchain `go.mod` names, e.g. `GOTOOLCHAIN=go1.27.1 make release-prep …`.
+`release-prep` needs GoReleaser 2.19 or newer (the cask's install steps) and refuses an
+older one: `brew upgrade goreleaser`.
 
 1. Branch from an up-to-date `main` (`chore/release-vX.Y.Z`); `make check` passes on it.
 2. Pick the version: run `make release-next`. It reads the commit types since the base
@@ -53,7 +62,9 @@ with the toolchain `go.mod` names, e.g. `GOTOOLCHAIN=go1.27.1 make release-prep 
    `GITHUB_REF_NAME=vX.Y.Z` + the awk from the "Release notes from CHANGELOG.md" step,
    run against `CHANGELOG.md`; it must print the section and nothing of the next one.
 5. Dry run: `goreleaser check && make snapshot`; confirm `dist/` holds every archive,
-   `checksums.txt`, and `skills/den/SKILL.md` inside the archives. (Snapshots skip the
+   `checksums.txt`, `skills/den/SKILL.md` and `completions/den.{bash,zsh,fish}` inside the
+   archives, the eight `den_linux_<arch>.<ext>` packages in `checksums.txt`,
+   `homebrew/Casks/den.rb` (its `xattr` postflight), `scoop/den.json` and `winget/`. (Snapshots skip the
    release notes; a non-snapshot `goreleaser release --skip=publish` on a local,
    deleted-afterwards tag writes them to `dist/CHANGELOG.md`.)
 6. Commit, and — only when the user says so — push the branch and open a PR into `main`
@@ -73,10 +84,21 @@ with the toolchain `go.mod` names, e.g. `GOTOOLCHAIN=go1.27.1 make release-prep 
    push the tag, again only on the user's go-ahead:
    `git tag vX.Y.Z && git push origin vX.Y.Z` — or `make release-tag VERSION=X.Y.Z`,
    which checks `main` is `origin/main` and HEAD has the entry, then asks.
-8. After the workflow: the release page shows the curated notes, the archives and
-   `checksums.txt`; `latest.json` among the assets has the version and the same notes; the
-   `index` job uploaded `releases.json` to it; `den` from the previous version finds, shows
-   and installs the new one (Updates pane, `i`), and `v` lists it.
+8. After the workflow: the release page shows the curated notes, the archives, the
+   eight Linux packages and `checksums.txt`; `latest.json` among the assets has the version
+   and the same notes; the `index` job uploaded `releases.json` to it; `den` from the
+   previous version finds, shows and installs the new one (Updates pane, `i`), and `v`
+   lists it. The package managers, for a release (not a candidate):
+   - the run has no "package manager GoReleaser could not update" warning;
+   - `lukaszgard/homebrew-den` has a commit `den vX.Y.Z` (`Casks/den.rb`), and
+     `brew update && brew upgrade lukaszgard/den/den` installs it; `den --version` says so;
+   - `lukaszgard/scoop-den` has a commit `den vX.Y.Z` (`den.json`);
+   - a pull request "New version: lukaszgard.den X.Y.Z" is open on `microsoft/winget-pkgs`:
+     give the user its link and watch it until Microsoft merges it (its validation bot may
+     ask for changes).
+   A warning means the token secret has expired or lacks access: fix it, then commit the
+   manifest from the run's `package-manifests` artifact to its repository by hand
+   (re-running the job collides with the uploaded release files).
 
 A bad release is **yanked**, not deleted: a PR adding `"vX.Y.Z": "what is wrong — use
 vX.Y.W"` to `.github/yanked.json`. Once merged, the `Release index` workflow rebuilds
