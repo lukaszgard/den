@@ -60,7 +60,8 @@ jobs:
       # three fails, with the release already complete, so its outcome alone
       # does not say whether the release is up: the next step checks the
       # files, and a package manager that failed is a warning at the end.
-      # PACKAGES_GITHUB_TOKEN writes to lukaszgard/homebrew-den and scoop-den;
+      # PACKAGES_GITHUB_TOKEN writes the cask and the Scoop manifest to
+      # lukaszgard/homebrew-den;
       # WINGET_GITHUB_TOKEN, a classic token, pushes to the fork
       # lukaszgard/winget-pkgs and opens the pull request into
       # microsoft/winget-pkgs. GoReleaser 2.19 or newer: the cask's
@@ -135,7 +136,7 @@ jobs:
       - name: Warn about a package manager GoReleaser could not update
         if: steps.goreleaser.outcome == 'failure'
         run: |
-          echo "::warning::${GITHUB_REF_NAME} is released, but GoReleaser could not update the Homebrew tap (lukaszgard/homebrew-den), the Scoop bucket (lukaszgard/scoop-den) or the winget pull request: the goreleaser step's log says which. Check the PACKAGES_GITHUB_TOKEN and WINGET_GITHUB_TOKEN secrets, then commit the missing manifest from this run's package-manifests artifact by hand."
+          echo "::warning::${GITHUB_REF_NAME} is released, but GoReleaser could not update the Homebrew cask or the Scoop manifest in lukaszgard/homebrew-den, or the winget pull request: the goreleaser step's log says which. Check the PACKAGES_GITHUB_TOKEN and WINGET_GITHUB_TOKEN secrets, then commit the missing manifest from this run's package-manifests artifact by hand."
 
   # releases.json, the list the version picker reads, goes up once the release
   # is published: it names this release too.

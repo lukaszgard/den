@@ -11,7 +11,7 @@ GoReleaser builds macOS/Linux/Windows × amd64/arm64 from the **tagged commit**,
 release page, and attaches `latest.json` (for update checks) and the install scripts.
 The same run builds the Linux packages (`den_linux_<arch>.deb`, `.rpm`, `.apk`,
 `.pkg.tar.zst`) and, once the release is up, updates the package managers: the Homebrew
-cask in `lukaszgard/homebrew-den`, the Scoop manifest in `lukaszgard/scoop-den`, and a
+cask and the Scoop manifest in `lukaszgard/homebrew-den` (`Casks/`, `bucket/`), and a
 winget pull request from the fork `lukaszgard/winget-pkgs` into `microsoft/winget-pkgs`
 (secrets `PACKAGES_GITHUB_TOKEN` and `WINGET_GITHUB_TOKEN`). Release candidates reach none
 of the three. A package manager GoReleaser could not update is a **warning** on the run,
@@ -64,7 +64,7 @@ older one: `brew upgrade goreleaser`.
 5. Dry run: `goreleaser check && make snapshot`; confirm `dist/` holds every archive,
    `checksums.txt`, `skills/den/SKILL.md` and `completions/den.{bash,zsh,fish}` inside the
    archives, the eight `den_linux_<arch>.<ext>` packages in `checksums.txt`,
-   `homebrew/Casks/den.rb` (its `xattr` postflight), `scoop/den.json` and `winget/`. (Snapshots skip the
+   `homebrew/Casks/den.rb` (its `xattr` postflight), `scoop/bucket/den.json` and `winget/`. (Snapshots skip the
    release notes; a non-snapshot `goreleaser release --skip=publish` on a local,
    deleted-afterwards tag writes them to `dist/CHANGELOG.md`.)
 6. Commit, and — only when the user says so — push the branch and open a PR into `main`
@@ -90,9 +90,9 @@ older one: `brew upgrade goreleaser`.
    previous version finds, shows and installs the new one (Updates pane, `i`), and `v`
    lists it. The package managers, for a release (not a candidate):
    - the run has no "package manager GoReleaser could not update" warning;
-   - `lukaszgard/homebrew-den` has a commit `den vX.Y.Z` (`Casks/den.rb`), and
-     `brew update && brew upgrade lukaszgard/den/den` installs it; `den --version` says so;
-   - `lukaszgard/scoop-den` has a commit `den vX.Y.Z` (`den.json`);
+   - `lukaszgard/homebrew-den` has two commits `den vX.Y.Z`, for `Casks/den.rb` and
+     `bucket/den.json`, and `brew update && brew upgrade lukaszgard/den/den` installs it;
+     `den --version` says so;
    - a pull request "New version: lukaszgard.den X.Y.Z" is open on `microsoft/winget-pkgs`:
      give the user its link and watch it until Microsoft merges it (its validation bot may
      ask for changes).

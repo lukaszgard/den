@@ -288,12 +288,12 @@ verifies downloads against `checksums.txt`. `make release-draft`, `release-prep`
 changelog entry and the release PR, which stay manual. Skill: `release`.
 
 **Package managers.** The same GoReleaser run publishes den to them, after the release is
-uploaded: the Homebrew cask (macOS and Linux) to `lukaszgard/homebrew-den`, the Scoop manifest
-to `lukaszgard/scoop-den`, a winget manifest pushed to the fork `lukaszgard/winget-pkgs` with a
+uploaded: the Homebrew cask (macOS and Linux) to `Casks/` of the public `lukaszgard/homebrew-den`,
+the Scoop manifest to `bucket/` of the same repository, a winget manifest pushed to the fork `lukaszgard/winget-pkgs` with a
 pull request into `microsoft/winget-pkgs`, and `.deb`/`.rpm`/`.apk`/Arch packages named
 `den_linux_<arch>.<ext>` (no version, for `releases/latest/download/`) on the release page.
-Two repository secrets carry it: `PACKAGES_GITHUB_TOKEN` (fine-grained, Contents: write on the
-tap and the bucket) and `WINGET_GITHUB_TOKEN` (classic, `public_repo`: a fine-grained token
+Two repository secrets carry it: `PACKAGES_GITHUB_TOKEN` (fine-grained, Contents: write on
+`lukaszgard/homebrew-den`) and `WINGET_GITHUB_TOKEN` (classic, `public_repo`: a fine-grained token
 cannot open a pull request on microsoft/winget-pkgs). The cask's install steps need
 **GoReleaser ≥ 2.19**, both workflows and `make snapshot` included; `release.sh prep`
 refuses an older one. A failure among the three publishers is a warning on the release run,

@@ -12,7 +12,7 @@ import (
 // (envOnlyRe in its internal/tmpl, applied by ApplySingleEnvOnly): one
 // {{ .Env.NAME }} and nothing else. It reads the token only when it publishes,
 // so a snapshot never notices: v1.14.0's '{{ envOrDefault … }}' built cleanly
-// and then failed the Homebrew tap, the Scoop bucket and winget at release time.
+// and then failed the Homebrew cask, the Scoop manifest and winget at release time.
 var singleEnv = regexp.MustCompile(`^{{\s*\.Env\.[^.\s}]+\s*}}$`)
 
 // TestGoreleaserTokensAreSingleEnv holds every token in .goreleaser.yaml to
@@ -46,8 +46,8 @@ func TestGoreleaserTokensAreSingleEnv(t *testing.T) {
 		}
 	}
 	walk(&doc)
-	// The tap, the bucket and winget each carry one; none found means the
-	// walk no longer reaches them.
+	// The cask, the Scoop manifest and winget each carry one; fewer found means
+	// the walk no longer reaches them.
 	if found < 3 {
 		t.Fatalf("found %d tokens in .goreleaser.yaml, want the 3 of homebrew_casks, scoops and winget", found)
 	}

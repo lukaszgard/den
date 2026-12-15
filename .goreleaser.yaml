@@ -135,7 +135,8 @@ release:
 # empty when a secret is missing.
 
 # brew install lukaszgard/den/den, on macOS and on Linux (Homebrew 4.5+ installs
-# a cask's binary there too). The tap is github.com/lukaszgard/homebrew-den.
+# a cask's binary there too). The tap is github.com/lukaszgard/homebrew-den; it
+# is the Scoop bucket too, so den has one public repository for both.
 homebrew_casks:
   - name: den
     ids:
@@ -172,8 +173,10 @@ homebrew_casks:
         - ~/.local/state/den
         - ~/.local/share/den
 
-# scoop bucket add den https://github.com/lukaszgard/scoop-den
+# scoop bucket add den https://github.com/lukaszgard/homebrew-den
 # scoop install den/den
+# The bucket is the tap's bucket/ folder: Scoop reads bucket/ when a repository
+# has one, and Homebrew reads only Casks/ and Formula/.
 scoops:
   - name: den
     ids:
@@ -183,8 +186,10 @@ scoops:
     license: *license
     repository:
       owner: lukaszgard
-      name: scoop-den
+      name: homebrew-den
+      branch: main
       token: "{{ .Env.PACKAGES_GITHUB_TOKEN }}"
+    directory: bucket
     commit_msg_template: "den {{ .Tag }}"
     skip_upload: auto
 
