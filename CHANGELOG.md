@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.14.0] - 2026-12-15
+
+**Install den with your package manager, which then keeps it up to date.**
+`brew install lukaszgard/den/den` on macOS and Linux, `scoop install den/den` or
+`winget install lukaszgard.den` on Windows, and `.deb`, `.rpm`, `.apk` and Arch packages on every
+release page. A den installed this way is upgraded by its package manager: the Updates panel
+still says when a newer release is out, and gives that manager's command in place of installing
+it.
+
+### 📦 Install and updates
+
+- Homebrew: `brew install lukaszgard/den/den`, from the tap `lukaszgard/homebrew-den`, on macOS and
+  on Linux (Homebrew 4.5 or newer). It is the release's own binary, with its quarantine flag
+  cleared, so macOS starts it without a Gatekeeper dialog. `brew uninstall --zap` also removes
+  den's run history, update skip list and runbook sources, never `~/.config/den`.
+- Scoop: `scoop bucket add den https://github.com/lukaszgard/scoop-den`, then
+  `scoop install den/den`. winget: `winget install lukaszgard.den`, once Microsoft has merged the release into
+  winget-pkgs, which can take a few days.
+- Linux packages: `den_linux_amd64.deb`, `.rpm`, `.apk` and `.pkg.tar.zst` (and `arm64`) on every
+  release, named without a version, so `releases/latest/download/den_linux_amd64.deb` is always
+  the newest. They install `/usr/bin/den`. There is no apt or dnf repository: to upgrade, install
+  the newer package the same way.
+- Every install now comes with shell completions for bash, zsh and fish: the packages and the
+  cask put them where each shell looks, and the release archives carry them in `completions/`.
+- A den that Homebrew, Scoop, winget or a Linux package installed is no longer replaced by den
+  itself, which went behind the package manager's back (and failed on a root-owned
+  `/usr/bin/den`). The Updates panel says who installed den and shows the upgrade command, such
+  as `brew upgrade lukaszgard/den/den`; `y` copies it, and `i` and the version picker install
+  nothing. `den update` prints the command, `den update --json` names it (`managed_by`,
+  `upgrade`), and `den update install` refuses before it downloads anything. On Debian and Fedora
+  the command installs the newer `.deb` or `.rpm`; elsewhere den points at the release page.
+  `updates.pin` and `updates.channel` do not apply to such a den.
+- The install script and `install.ps1` work as before, and den keeps upgrading a den they
+  installed itself.
+
 ## [1.13.0] - 2026-12-02
 
 **See what a pull request does to a SOPS secret, without checking its branch out.** To review a
