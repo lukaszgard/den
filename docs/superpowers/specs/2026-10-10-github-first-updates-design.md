@@ -162,9 +162,10 @@ of `den` with `logs.level: trace`, with and without `GITHUB_TOKEN`, then `h` in 
 
 ## Decisions
 
-1. **The repository stays private for now.** A private repo answers the feed with 404. A
+1. **The repository stayed private at first.** A private repo answers the feed with 404. A
    token keeps the API route; without one the feed's 404 falls back to the API and its
-   existing "set GITHUB_TOKEN" message. Nothing more is needed until the repo opens.
+   existing "set GITHUB_TOKEN" message. *Since then the repository is public, and the
+   feed is the default route; the fallback still serves a private fork.*
 2. **The startup check stays on every start**, as today; the feed has no rate limit to
    protect.
 3. **Forks use the feed.** A `github_api` on `api.github.com` derives the feed from its
@@ -180,10 +181,14 @@ of `den` with `logs.level: trace`, with and without `GITHUB_TOKEN`, then `h` in 
    verification inside the Go updater is a later step because of the dependency it brings.
    Closes the gap that today `checksums.txt` sits beside the archive and guards against
    corruption, not against a tampered release.
-2. **Package managers.** A Homebrew tap and a Scoop bucket from GoReleaser (check the
-   current docs: `brews` has been superseded by `homebrew_casks`), each its own repository
-   and a push token in the workflow. The updater detects a binary a package manager owns
-   and shows `brew upgrade den` / `scoop update den` instead of replacing it.
+2. **Package managers.** *Done (2026-12): a Homebrew cask for macOS and Linux
+   (`homebrew_casks`, tap `lukaszgard/homebrew-den`), a Scoop bucket (`lukaszgard/scoop-den`),
+   winget (a pull request into `microsoft/winget-pkgs` per release) and `.deb`, `.rpm`,
+   `.apk` and Arch packages on the release page; tokens `PACKAGES_GITHUB_TOKEN` and
+   `WINGET_GITHUB_TOKEN`. The updater detects a binary a package manager owns
+   (`internal/update/managed.go`) and shows its command, `brew upgrade lukaszgard/den/den`,
+   `scoop update den`, `winget upgrade lukaszgard.den` or the newer package, instead of
+   replacing it. See `docs/install` and `docs/updates`.*
 3. **Immutable releases.** The workflow uploads `latest.json` and the scripts after the
    release is published (`--clobber`). GitHub's immutable-releases setting would refuse
    that: the order must become draft → upload everything → publish first. Verify the

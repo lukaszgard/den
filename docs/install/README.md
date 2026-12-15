@@ -1,19 +1,130 @@
 # Install
 
-Install den with one command, or by hand
+Install den with your package manager, with one command, or by hand
 
 ## What it is
 
-`install.sh` (macOS and Linux) and `install.ps1` (Windows) install the latest den
-release, or the one you name. They read the project's GitHub Releases, check the
-download against the release's `checksums.txt` and put `den` where you say. The same
-releases are what the [Updates](../updates/README.md) pane reads.
+den installs, and upgrades, in whichever way suits the machine:
 
-Each release publishes the scripts next to `latest.json`, so the script you fetch is
-the one that matches the newest release. A team that hosts its own copy of the releases
-in S3 points the scripts at it with `DEN_INSTALL_BASE`.
+- **A package manager**: Homebrew on macOS and Linux, Scoop or winget on Windows, or a
+  `.deb`, `.rpm`, `.apk` or Arch package on Linux. The package manager then upgrades den
+  along with everything else it installed, and den's [Updates](../updates/README.md) pane
+  leaves the upgrade to it.
+- **The install scripts**, `install.sh` (macOS and Linux) and `install.ps1` (Windows):
+  they install the latest den release, or the one you name, check the download against
+  the release's `checksums.txt` and put `den` where you say. den upgrades itself from the
+  Updates pane.
+- **By hand** from a release archive, or **from source** with `go install`.
 
-## The one-liners
+Every one of them installs the same release from the project's GitHub Releases, which
+is also what the Updates pane reads. Each release publishes the scripts next to
+`latest.json`, so the script you fetch is the one that matches the newest release. A
+team that hosts its own copy of the releases in S3 points the scripts at it with
+`DEN_INSTALL_BASE`.
+
+## Package managers
+
+| OS | Install | Upgrade |
+|----|---------|---------|
+| macOS, Linux | `brew install lukaszgard/den/den` | `brew upgrade lukaszgard/den/den` |
+| Windows | `scoop bucket add den https://github.com/lukaszgard/scoop-den`, then `scoop install den/den` | `scoop update den` |
+| Windows | `winget install lukaszgard.den` | `winget upgrade lukaszgard.den` |
+| Debian, Ubuntu | `curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.deb && sudo apt install ./den_linux_amd64.deb` | the same command |
+| Fedora, RHEL | `sudo dnf install https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.rpm` | the same command |
+| Arch | `sudo pacman -U https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.pkg.tar.zst` | the same command |
+| Alpine | `curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.apk && sudo apk add --allow-untrusted ./den_linux_amd64.apk` | the same command |
+
+On an arm64 Linux machine, write `arm64` for `amd64`. Each installs the shell
+completions for bash, zsh and fish too. Then check what the rest of your setup needs:
+
+```sh
+den doctor
+den init --profile acme-dev
+```
+
+### Homebrew (macOS and Linux)
+
+```sh
+brew install lukaszgard/den/den     # install
+brew upgrade lukaszgard/den/den     # upgrade
+brew uninstall lukaszgard/den/den   # uninstall
+```
+
+den comes from the tap [lukaszgard/homebrew-den](https://github.com/lukaszgard/homebrew-den),
+as a cask: the release's own archive, the same binary the scripts install. On Linux it
+needs Homebrew 4.5 or newer, the first to install a cask there.
+
+`brew uninstall --zap lukaszgard/den/den` also removes what den wrote for itself: its
+run history and update skip list (`~/.local/state/den`) and its runbook sources
+(`~/.local/share/den`). It never touches `~/.config/den`, which holds your own
+`den.yaml`, VPN settings and runbooks; delete that yourself when you want it gone.
+
+**Gatekeeper.** den is not signed or notarized by Apple, and macOS refuses to start a
+quarantined program that is not ("den is damaged and can't be opened"). The cask clears
+the quarantine flag when it installs den, so it starts without a dialog. The scripts
+download with `curl`, which sets no quarantine flag. An archive you downloaded with a
+browser has one: clear it on the extracted binary with
+
+```sh
+xattr -d com.apple.quarantine den
+```
+
+### Scoop (Windows)
+
+```powershell
+scoop bucket add den https://github.com/lukaszgard/scoop-den   # once
+scoop install den/den     # install
+scoop update den          # upgrade
+scoop uninstall den       # uninstall
+```
+
+The bucket [lukaszgard/scoop-den](https://github.com/lukaszgard/scoop-den) is updated by
+every release.
+
+### winget (Windows)
+
+```powershell
+winget install lukaszgard.den     # install
+winget upgrade lukaszgard.den     # upgrade
+winget uninstall lukaszgard.den   # uninstall
+```
+
+Each release opens a pull request into Microsoft's
+[winget-pkgs](https://github.com/microsoft/winget-pkgs) repository, and winget offers the
+version once Microsoft has merged it: usually within a few days, and until then winget
+installs the previous one.
+
+### Linux packages
+
+The `.deb`, `.rpm`, `.apk` and Arch packages are on every release page, next to the
+archives, and listed in its `checksums.txt`. Their names carry no version, so
+`releases/latest/download/den_linux_<arch>.<ext>` always serves the newest. They install
+`den` into `/usr/bin`, the bash, zsh and fish completions, and the annotated `den.yaml`
+and the README into `/usr/share/doc/den`.
+
+To check one before installing it:
+
+```sh
+curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.deb
+curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+```
+
+**There is no apt or dnf repository**: `apt upgrade` and `dnf upgrade` do not know den.
+To upgrade, install the newer package with the same command; it replaces the one
+installed. The Updates pane says when there is one, and gives the command for Debian and
+Fedora.
+
+The packages are not signed, which is why Alpine needs `--allow-untrusted`.
+
+| Distribution | Uninstall |
+|--------------|-----------|
+| Debian, Ubuntu | `sudo apt remove den` |
+| Fedora, RHEL | `sudo dnf remove den` |
+| Arch | `sudo pacman -R den` |
+| Alpine | `sudo apk del den` |
+
+## The install scripts
 
 **macOS / Linux:**
 
@@ -39,12 +150,7 @@ $env:DEN_INSTALL_DIR = "C:\Tools\den"
 irm https://github.com/lukaszgard/den/releases/latest/download/install.ps1 | iex
 ```
 
-Then check what the rest of your setup needs and write a first config:
-
-```sh
-den doctor
-den init --profile acme-dev
-```
+Then check what the rest of your setup needs and write a first config, as above.
 
 ## Options
 
@@ -128,7 +234,8 @@ den --version
 | Windows | `den_<version>_windows_<arm64 or amd64>.zip` |
 
 On Windows, unzip `den.exe` into a folder on your `PATH`. The version has no `v` in
-the archive name.
+the archive name. On macOS, an archive downloaded with a browser needs its quarantine
+flag cleared first (see [Gatekeeper](#homebrew-macos-and-linux)).
 
 ## Build from source
 
@@ -146,7 +253,9 @@ builds into `~/.local/bin` instead of `$(go env GOPATH)/bin`.
 
 ## Uninstall
 
-Delete the binary and, if you want them gone, den's own files.
+A den a package manager installed is uninstalled by it: see
+[Package managers](#package-managers). Otherwise delete the binary and, if you want
+them gone, den's own files.
 
 ```sh
 rm ~/.local/bin/den
@@ -175,3 +284,12 @@ On Windows, delete `%LOCALAPPDATA%\Programs\den` and remove that folder from you
   Inside WSL, `install.sh` installs the Linux build.
 - **The one-liner says the object does not exist**: the scripts are published by a
   release. A release from before they existed has none; install by hand.
+- **macOS: "den is damaged and can't be opened"**: the binary carries the quarantine
+  flag of a browser download. `xattr -d com.apple.quarantine den` clears it; the
+  Homebrew cask does that for you.
+- **Homebrew on Linux will not install den**: casks install on Linux from Homebrew 4.5
+  on. Run `brew update` and try again.
+- **winget does not find den, or installs an older one**: the release reaches winget once
+  Microsoft merges its pull request into winget-pkgs. Use Scoop or `install.ps1` meanwhile.
+- **`den update install` says a package manager installed this den**: it did, and it
+  upgrades den; run the command den names. See [Updates](../updates/README.md).

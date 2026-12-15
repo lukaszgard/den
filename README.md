@@ -110,7 +110,42 @@ den runs on macOS 13 Ventura or later, Linux and Windows 10 or later, on amd64 a
 arm64. Building it takes Go 1.27; an older `go` (1.21 or newer) downloads the
 toolchain `go.mod` names by itself.
 
-**One command:**
+**With a package manager**, which then upgrades den along with everything else:
+
+```bash
+# macOS / Linux (Homebrew)
+brew install lukaszgard/den/den
+```
+
+```powershell
+# Windows (Scoop)
+scoop bucket add den https://github.com/lukaszgard/scoop-den
+scoop install den/den
+
+# Windows (winget)
+winget install lukaszgard.den
+```
+
+```bash
+# Debian / Ubuntu
+curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.deb
+sudo apt install ./den_linux_amd64.deb
+
+# Fedora / RHEL
+sudo dnf install https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.rpm
+
+# Arch
+sudo pacman -U https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.pkg.tar.zst
+
+# Alpine
+curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.apk
+sudo apk add --allow-untrusted ./den_linux_amd64.apk
+```
+
+On arm64 Linux, write `arm64` for `amd64`. The Linux packages have no apt or dnf
+repository: to upgrade, install the newer package the same way.
+
+**One command**, without a package manager:
 
 ```bash
 # macOS / Linux
@@ -124,12 +159,12 @@ irm https://github.com/lukaszgard/den/releases/latest/download/install.ps1 | iex
 
 It picks your OS and CPU, checks the download against the release's checksums and puts
 `den` in `~/.local/bin` (on Windows `%LOCALAPPDATA%\Programs\den`, added to your `PATH`).
-Options, what it does step by step, installing a specific version and installing by
-hand are in [docs/install](docs/install/README.md).
+Upgrade, uninstall and the options of every method, installing a specific version and
+installing by hand are in [docs/install](docs/install/README.md).
 
 **Binary releases:** archives for macOS, Linux (`.tar.gz`) and Windows (`.zip`) on amd64
-and arm64 are on the [Releases](https://github.com/lukaszgard/den/releases) page, with a
-`checksums.txt` per release.
+and arm64 are on the [Releases](https://github.com/lukaszgard/den/releases) page, with
+the Linux packages and a `checksums.txt` per release.
 
 **From source:**
 
@@ -141,7 +176,7 @@ cd den
 make install                # builds into ~/.local/bin
 ```
 
-> The ↑ Updates panel inside `den` shows the exact commands pre-filled for your OS and architecture when a new version is available.
+> The ↑ Updates panel inside `den` shows the exact commands pre-filled for your OS and architecture when a new version is available. A den installed by a package manager is upgraded by it: the panel gives its command.
 
 ## Usage
 

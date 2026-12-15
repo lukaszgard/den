@@ -27,13 +27,26 @@ has to be done once.
 
 ### 1. Install den
 
-**macOS and Linux:**
+**macOS and Linux, with Homebrew:**
+
+```bash
+brew install lukaszgard/den/den
+```
+
+**Windows, with Scoop or winget:**
+
+```powershell
+scoop bucket add den https://github.com/lukaszgard/scoop-den
+scoop install den/den
+# or
+winget install lukaszgard.den
+```
+
+**Without a package manager**, the install script:
 
 ```bash
 curl -fsSL https://github.com/lukaszgard/den/releases/latest/download/install.sh | sh
 ```
-
-**Windows (PowerShell):**
 
 ```powershell
 irm https://github.com/lukaszgard/den/releases/latest/download/install.ps1 | iex
@@ -47,7 +60,7 @@ terminal and check:
 den --version
 ```
 
-[Install](../install/README.md) has the options, a specific version and installing by hand.
+[Install](../install/README.md) has the Linux packages, the options, a specific version and installing by hand.
 
 ### 2. Log in to AWS
 

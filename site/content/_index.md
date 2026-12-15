@@ -18,12 +18,28 @@ layout: hextra-home
 {{< /den/hero >}}
 
 {{< tabs >}}
-  {{< tab name="macOS / Linux" >}}
+  {{< tab name="Homebrew" >}}
+```sh
+brew install lukaszgard/den/den
+```
+  {{< /tab >}}
+  {{< tab name="Scoop" >}}
+```powershell
+scoop bucket add den https://github.com/lukaszgard/scoop-den
+scoop install den/den
+```
+  {{< /tab >}}
+  {{< tab name="winget" >}}
+```powershell
+winget install lukaszgard.den
+```
+  {{< /tab >}}
+  {{< tab name="Script: macOS / Linux" >}}
 ```sh
 curl -fsSL https://github.com/lukaszgard/den/releases/latest/download/install.sh | sh
 ```
   {{< /tab >}}
-  {{< tab name="Windows" >}}
+  {{< tab name="Script: Windows" >}}
 ```powershell
 irm https://github.com/lukaszgard/den/releases/latest/download/install.ps1 | iex
 ```
