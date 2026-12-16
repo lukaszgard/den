@@ -57,8 +57,8 @@ This release is also the first that Homebrew and Scoop receive from the release 
   its own. 1.14.0 could not (GoReleaser refused how the tokens were written in its config), and
   its cask and manifest were added there by hand.
 - The Scoop bucket is `scoop bucket add den https://github.com/lukaszgard/homebrew-den`, the
-  repository that is also the Homebrew tap. The `lukaszgard/scoop-den` that 1.14.0's notes first
-  gave never existed.
+  repository that is also the Homebrew tap; the bucket address 1.14.0's notes first gave did not
+  work.
 
 ### 🔌 Data stores and tunnels
 
