@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.15.0] - 2026-12-16
+
+**Upgrade a den Homebrew installed with `i`, without leaving den.** When Homebrew, apt or dnf
+installed den, the Updates panel used to show the upgrade command for you to copy. Now `i` asks
+"Upgrade with Homebrew?", then hands the terminal to `brew upgrade lukaszgard/den/den` (or the
+apt or dnf command) and comes back when it ends, offering to restart into the new version. Your
+connections keep running meanwhile.
+
+### 🔄 Updates
+
+- `i` on a den Homebrew, apt or dnf installed asks first, and only `y` runs the package
+  manager's command. You see everything it prints and answer what it asks, such as Homebrew's
+  question whether to trust the tap or `sudo`'s password; its output stays on screen until you
+  press Enter.
+- Afterwards den asks the new den its version. A newer one is installed: the restart prompt
+  appears, and the restart runs it from the path the package manager links it at
+  (`/opt/homebrew/bin/den`), since Homebrew deletes the folder the running den came from. The
+  same one: the package manager had nothing newer yet, as Homebrew's tap updates a few minutes
+  after a release, and the panel says so. A failed command shows its exit status; `i` tries
+  again.
+- `y` still copies the command. On Windows, Scoop and winget cannot replace a `den.exe` that is
+  running, so there the panel only shows the command, to run after quitting den.
+
 ## [1.14.1] - 2026-12-16
 
 **In a terminal tab, Alt with an arrow or a function key now reaches the program as xterm sends
