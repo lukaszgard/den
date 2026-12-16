@@ -1,7 +1,10 @@
 package update
 
 import (
+	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 
@@ -16,6 +19,16 @@ import (
 type Managed struct {
 	Name    string // Homebrew, Scoop, winget, apt, dnf or "the system package manager"
 	Upgrade string // the command that upgrades den, or the page of the newer package
+	// Runnable says den may run Upgrade itself, in the terminal, while it runs:
+	// Homebrew, apt and dnf put the new binary in place of the old one under
+	// the running den. Windows will not replace a running den.exe, so Scoop's
+	// and winget's commands are only shown, as is a page.
+	Runnable bool
+	// Relaunch is the path that names den once the package manager has
+	// upgraded it, which a restart executes: Homebrew deletes the versioned
+	// folder the running binary came from and links the new one at
+	// <prefix>/bin/den, while a Linux package replaces /usr/bin/den in place.
+	Relaunch string
 }
 
 // How leads into Upgrade: "upgrade with" a command, or "install the newer
@@ -38,7 +51,7 @@ const latestDownload = "https://github.com/lukaszgard/den/releases/latest/downlo
 const ReleasesPage = "https://github.com/lukaszgard/den/releases/latest"
 
 var (
-	homebrew = Managed{Name: "Homebrew", Upgrade: "brew upgrade lukaszgard/den/den"}
+	homebrew = Managed{Name: "Homebrew", Upgrade: "brew upgrade lukaszgard/den/den", Runnable: true}
 	scoop    = Managed{Name: "Scoop", Upgrade: "scoop update den"}
 	winget   = Managed{Name: "winget", Upgrade: "winget upgrade lukaszgard.den"}
 )
@@ -68,8 +81,12 @@ func ManagedBy(exe, goos, goarch string, getenv func(string) string, family stri
 	// A cask keeps the binary in <prefix>/Caskroom/den/<version>/, a formula
 	// in <prefix>/Cellar/den/<version>/bin/, on macOS and on Linux; what is on
 	// PATH is a symlink to it.
-	if under(segs, "Caskroom", "den") || under(segs, "Cellar", "den") {
-		return homebrew, true
+	for _, dir := range []string{"Caskroom", "Cellar"} {
+		if i := under(segs, dir, "den"); i >= 0 {
+			mg := homebrew
+			mg.Relaunch = "/" + strings.Join(append(segs[:i:i], "bin", "den"), "/")
+			return mg, true
+		}
 	}
 	// The .deb, .rpm, .apk and Arch packages install /usr/bin/den, where
 	// nothing else of den's puts it: install.sh defaults to ~/.local/bin.
@@ -127,9 +144,11 @@ func linuxPackage(family, goarch string) Managed {
 	pkg := "den_linux_" + goarch
 	switch family {
 	case platform.Debian:
-		return Managed{Name: "apt", Upgrade: "curl -fsSLO " + latestDownload + pkg + ".deb && sudo apt install ./" + pkg + ".deb"}
+		return Managed{Name: "apt", Upgrade: "curl -fsSLO " + latestDownload + pkg + ".deb && sudo apt install ./" + pkg + ".deb",
+			Runnable: true, Relaunch: "/usr/bin/den"}
 	case platform.Fedora:
-		return Managed{Name: "dnf", Upgrade: "sudo dnf install " + latestDownload + pkg + ".rpm"}
+		return Managed{Name: "dnf", Upgrade: "sudo dnf install " + latestDownload + pkg + ".rpm",
+			Runnable: true, Relaunch: "/usr/bin/den"}
 	}
 	return Managed{Name: "the system package manager", Upgrade: ReleasesPage}
 }
@@ -150,14 +169,15 @@ func segments(path, goos string) []string {
 	return out
 }
 
-// under reports whether dir/name appears in segs with something below it.
-func under(segs []string, dir, name string) bool {
+// under is the index of dir in segs when dir/name appears there with
+// something below it, and -1 otherwise.
+func under(segs []string, dir, name string) int {
 	for i := 0; i+2 < len(segs); i++ {
 		if segs[i] == dir && segs[i+1] == name {
-			return true
+			return i
 		}
 	}
-	return false
+	return -1
 }
 
 // hasPrefixFold reports whether segs starts with prefix, ignoring case as
@@ -172,4 +192,20 @@ func hasPrefixFold(segs, prefix []string) bool {
 		}
 	}
 	return true
+}
+
+// VersionOf asks the den at exe for its version, the one `den --version`
+// prints first ("den 1.14.1 (commit …)"). After a package manager has run, it
+// tells whether the manager installed a newer den or had nothing newer to give:
+// both end without an error.
+func VersionOf(ctx context.Context, exe string) (string, error) {
+	out, err := exec.CommandContext(ctx, exe, "--version").Output()
+	if err != nil {
+		return "", fmt.Errorf("%s --version: %w", exe, err)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) < 2 || fields[0] != "den" {
+		return "", fmt.Errorf("%s --version printed %q, not den's version", exe, strings.TrimSpace(string(out)))
+	}
+	return fields[1], nil
 }

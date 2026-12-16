@@ -20,5 +20,12 @@ func Reexec() error {
 	if err != nil {
 		return err
 	}
+	return ReexecAt(exe)
+}
+
+// ReexecAt is Reexec with the binary at exe: after a package manager upgraded
+// den, the path that names the new version (Managed.Relaunch), since the one
+// the running den came from may be gone.
+func ReexecAt(exe string) error {
 	return syscall.Exec(exe, os.Args, os.Environ()) //nolint:gosec // re-running den itself with its own arguments
 }
