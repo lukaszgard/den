@@ -508,7 +508,7 @@ Install VERSION, or the release `den update` offers: download it, verify it agai
 
 It asks first at a terminal; anywhere else it needs `--yes`. It does not restart anything: the next den you start is the new one.
 
-A den installed by Homebrew, Scoop, winget or a Linux package belongs to that package manager, which upgrades it: install then changes nothing and prints the manager's command.
+A den installed by Homebrew, Scoop or a Linux package belongs to that package manager, which upgrades it: install then changes nothing and prints the manager's command.
 
 ```text
 den update install [VERSION] [flags]

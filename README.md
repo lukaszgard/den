@@ -121,9 +121,6 @@ brew install lukaszgard/den/den
 # Windows (Scoop)
 scoop bucket add den https://github.com/lukaszgard/homebrew-den
 scoop install den/den
-
-# Windows (winget)
-winget install lukaszgard.den
 ```
 
 ```bash

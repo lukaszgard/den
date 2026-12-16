@@ -29,11 +29,6 @@ scoop bucket add den https://github.com/lukaszgard/homebrew-den
 scoop install den/den
 ```
   {{< /tab >}}
-  {{< tab name="winget" >}}
-```powershell
-winget install lukaszgard.den
-```
-  {{< /tab >}}
   {{< tab name="Script: macOS / Linux" >}}
 ```sh
 curl -fsSL https://github.com/lukaszgard/den/releases/latest/download/install.sh | sh

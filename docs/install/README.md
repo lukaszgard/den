@@ -6,7 +6,7 @@ Install den with your package manager, with one command, or by hand
 
 den installs, and upgrades, in whichever way suits the machine:
 
-- **A package manager**: Homebrew on macOS and Linux, Scoop or winget on Windows, or a
+- **A package manager**: Homebrew on macOS and Linux, Scoop on Windows, or a
   `.deb`, `.rpm`, `.apk` or Arch package on Linux. The package manager then upgrades den
   along with everything else it installed, and den's [Updates](../updates/README.md) pane
   leaves the upgrade to it.
@@ -28,7 +28,6 @@ team that hosts its own copy of the releases in S3 points the scripts at it with
 |----|---------|---------|
 | macOS, Linux | `brew install lukaszgard/den/den` | `brew upgrade lukaszgard/den/den` |
 | Windows | `scoop bucket add den https://github.com/lukaszgard/homebrew-den`, then `scoop install den/den` | `scoop update den` |
-| Windows | `winget install lukaszgard.den` | `winget upgrade lukaszgard.den` |
 | Debian, Ubuntu | `curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.deb && sudo apt install ./den_linux_amd64.deb` | the same command |
 | Fedora, RHEL | `sudo dnf install https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.rpm` | the same command |
 | Arch | `sudo pacman -U https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.pkg.tar.zst` | the same command |
@@ -84,19 +83,6 @@ scoop uninstall den       # uninstall
 
 The bucket is the `bucket/` folder of [lukaszgard/homebrew-den](https://github.com/lukaszgard/homebrew-den),
 the repository that is also den's Homebrew tap; every release updates it.
-
-### winget (Windows)
-
-```powershell
-winget install lukaszgard.den     # install
-winget upgrade lukaszgard.den     # upgrade
-winget uninstall lukaszgard.den   # uninstall
-```
-
-Each release opens a pull request into Microsoft's
-[winget-pkgs](https://github.com/microsoft/winget-pkgs) repository, and winget offers the
-version once Microsoft has merged it: usually within a few days, and until then winget
-installs the previous one.
 
 ### Linux packages
 
@@ -293,7 +279,5 @@ On Windows, delete `%LOCALAPPDATA%\Programs\den` and remove that folder from you
   Homebrew cask does that for you.
 - **Homebrew on Linux will not install den**: casks install on Linux from Homebrew 4.5
   on. Run `brew update` and try again.
-- **winget does not find den, or installs an older one**: the release reaches winget once
-  Microsoft merges its pull request into winget-pkgs. Use Scoop or `install.ps1` meanwhile.
 - **`den update install` says a package manager installed this den**: it did, and it
   upgrades den; run the command den names. See [Updates](../updates/README.md).
