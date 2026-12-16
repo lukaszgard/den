@@ -173,9 +173,28 @@ type UpdateInstallResultMsg struct {
 }
 
 // UpdateRestartMsg is sent when the user confirms restarting into the version
-// just installed. The root model stops everything and quits; the CLI re-execs.
+// just installed. The root model stops everything and quits; the CLI re-execs
+// Exe, or den's own binary when Exe is "" (after an upgrade by a package
+// manager, the path that names the new den).
 type UpdateRestartMsg struct {
 	Version string
+	Exe     string
+}
+
+// UpdateUpgradeRanMsg reports that the package manager that installed den has
+// run its upgrade command in the terminal, which den handed it: Err is how it
+// ended (its exit status), nil when it succeeded.
+type UpdateUpgradeRanMsg struct {
+	Manager string
+	Err     error
+}
+
+// UpdateUpgradeCheckedMsg reports the version the den at the package manager's
+// path says it is, once the upgrade command succeeded: newer than the running
+// one, or the same when the manager had nothing newer to install.
+type UpdateUpgradeCheckedMsg struct {
+	Version string
+	Err     error
 }
 
 // SSO login has no message of its own: the AWS pane hands the selected session

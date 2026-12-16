@@ -163,7 +163,15 @@ func runProgram(m tea.Model) error {
 	// Re-exec only now: Run has left the alt screen and raw mode, and the new
 	// den inherits the terminal as it is.
 	if app, ok := final.(interface{ RestartRequested() bool }); ok && app.RestartRequested() {
-		if err := update.Reexec(); err != nil {
+		reexec := update.Reexec
+		// After an upgrade by a package manager the binary that ran may be
+		// gone (Homebrew deletes its versioned folder): the new den is at the
+		// path the manager links it.
+		if a, ok := final.(interface{ RestartExecutable() string }); ok && a.RestartExecutable() != "" {
+			exe := a.RestartExecutable()
+			reexec = func() error { return update.ReexecAt(exe) }
+		}
+		if err := reexec(); err != nil {
 			return fmt.Errorf("restart failed: %w — run den again", err)
 		}
 	}

@@ -50,6 +50,10 @@ brew upgrade lukaszgard/den/den     # upgrade
 brew uninstall lukaszgard/den/den   # uninstall
 ```
 
+In den itself, the Updates panel says when a newer den is out, and `i` there runs
+`brew upgrade lukaszgard/den/den` for you; the same goes for the apt and dnf commands
+below.
+
 den comes from the tap [lukaszgard/homebrew-den](https://github.com/lukaszgard/homebrew-den),
 as a cask: the release's own archive, the same binary the scripts install. On Linux it
 needs Homebrew 4.5 or newer, the first to install a cask there.

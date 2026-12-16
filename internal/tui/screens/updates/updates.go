@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -35,6 +36,10 @@ const (
 	stateInstalling
 	stateInstallDone
 	stateInstallError
+	// stateUpgrading: the package manager that installed den is upgrading it,
+	// in the terminal den handed it, or den is asking the new binary its
+	// version.
+	stateUpgrading
 )
 
 // installContext carries shared state between install steps via closures.
@@ -99,13 +104,23 @@ type Model struct {
 	// managed is the package manager that installed this den, which upgrades
 	// it in place of an install; nil when den replaces its own binary.
 	managed *update.Managed
+	// confirmUpgrade shows the question before i runs the manager's command.
+	confirmUpgrade bool
+	// upgradedBy names the manager that installed the version a restart
+	// starts, and relaunch the path that names it: the binary the running den
+	// came from may be gone.
+	upgradedBy, relaunch string
+	// upgradeNote says why an upgrade by the package manager changed nothing.
+	upgradeNote string
+	// versionOf asks a den binary its version; update.VersionOf but in tests.
+	versionOf func(context.Context, string) (string, error)
 }
 
 // New creates an Updates pane. active lists the connections a restart would
 // close; nil means none.
 func New(version string, cfg *config.UpdatesConfig, logger *applog.Logger, active func() []string, width, height int) Model {
 	m := Model{version: version, updatesCfg: cfg, logger: logger, active: active, width: width, height: height,
-		newSource: update.NewSource}
+		newSource: update.NewSource, versionOf: update.VersionOf}
 	if exe, err := update.Executable(); err == nil {
 		if mg, ok := update.ManagerOf(exe); ok {
 			m.managed = &mg
@@ -228,6 +243,7 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 		}
 		m.notes = strings.TrimSpace(msg.Notes)
 		m.why = msg.Why
+		m.upgradeNote = ""
 		if msg.Releases != nil {
 			m.releases = msg.Releases
 		}
@@ -249,6 +265,22 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 	case msgs.UpdateReleasesMsg:
 		m = m.releasesLoaded(msg)
 
+	case msgs.UpdateUpgradeRanMsg:
+		if m.managed == nil {
+			break
+		}
+		if msg.Err != nil {
+			m.state = stateInstallError
+			m.installErr = msg.Manager + " did not upgrade den: " + msg.Err.Error()
+			return m, nil
+		}
+		return m, m.checkUpgraded()
+
+	case msgs.UpdateUpgradeCheckedMsg:
+		if m.managed != nil {
+			m = m.upgradeChecked(msg)
+		}
+
 	case msgs.UpdateInstallResultMsg:
 		skip := m.skipAfter
 		m.skipAfter = ""
@@ -268,7 +300,7 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 			break
 		}
 		// Block all keys while installing
-		if m.state == stateInstalling {
+		if m.state == stateInstalling || m.state == stateUpgrading {
 			return m, nil
 		}
 		if m.showChangelog {
@@ -298,10 +330,20 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 			switch msg.String() {
 			case "y", "Y":
 				m.confirmRestart = false
-				version := m.release.Version
-				return m, func() tea.Msg { return msgs.UpdateRestartMsg{Version: version} }
+				version, exe := m.release.Version, m.relaunch
+				return m, func() tea.Msg { return msgs.UpdateRestartMsg{Version: version, Exe: exe} }
 			case "n", "N", "esc", "backspace":
 				m.confirmRestart = false
+			}
+			return m, nil
+		}
+		// The same for running the package manager: only y.
+		if m.confirmUpgrade {
+			switch msg.String() {
+			case "y", "Y":
+				return m.runUpgrade()
+			case "n", "N", "esc", "backspace":
+				m.confirmUpgrade = false
 			}
 			return m, nil
 		}
@@ -331,6 +373,10 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 			if m.state != stateUpdateAvailable && m.state != stateInstallError {
 				break
 			}
+			if m.managed != nil && m.managed.Runnable {
+				m.confirmUpgrade = true
+				return m, nil
+			}
 			if m.managed != nil {
 				return m, m.flashManaged()
 			}
@@ -354,6 +400,84 @@ func (m Model) managedLine() string {
 func (m Model) flashManaged() tea.Cmd {
 	text := m.managed.Name + " installed den and upgrades it — y copies the command"
 	return func() tea.Msg { return msgs.StatusFlashMsg{Text: text, Warn: true} }
+}
+
+// upgradeScript runs the package manager's command ($1) in the terminal den
+// hands it, then keeps what it printed on screen until Enter: den's screen
+// comes back when the script ends and would cover it. The exit status is the
+// command's, which tells den whether the upgrade succeeded; ctrl+c at the
+// prompt is taken as Enter, or a finished upgrade would read as interrupted.
+const upgradeScript = `printf '$ %s\n\n' "$1"
+sh -c "$1"
+status=$?
+echo
+if [ "$status" -eq 0 ]; then
+	echo "Done. Press Enter to return to den."
+else
+	echo "It ended with exit status $status. Press Enter to return to den."
+fi
+trap 'exit "$status"' INT
+read -r _
+exit "$status"`
+
+// upgradeCommand is the process that upgrades den with its package manager,
+// run in dir: apt's command downloads the package into the folder it runs in.
+func upgradeCommand(upgrade, dir string) *exec.Cmd {
+	cmd := exec.Command("sh", "-c", upgradeScript, "den-upgrade", upgrade)
+	cmd.Dir = dir
+	return cmd
+}
+
+// runUpgrade hands the terminal to the package manager's upgrade command, in a
+// folder of its own that goes when it ends, and hears back how it ended.
+func (m Model) runUpgrade() (Model, tea.Cmd) {
+	m.confirmUpgrade = false
+	mg := *m.managed
+	dir, err := os.MkdirTemp("", "den-upgrade-*")
+	if err != nil {
+		m.state = stateInstallError
+		m.installErr = "temp folder: " + err.Error()
+		return m, nil
+	}
+	m.state = stateUpgrading
+	m.installErr, m.upgradeNote = "", ""
+	m.logger.Info("update: running " + mg.Upgrade + " (" + mg.Name + ")")
+	return m, tea.ExecProcess(upgradeCommand(mg.Upgrade, dir), func(err error) tea.Msg {
+		os.RemoveAll(dir) //nolint:errcheck
+		return msgs.UpdateUpgradeRanMsg{Manager: mg.Name, Err: err}
+	})
+}
+
+// checkUpgraded asks the den at the package manager's path its version: a
+// manager whose own index has no newer den yet succeeds and installs nothing.
+func (m Model) checkUpgraded() tea.Cmd {
+	exe, versionOf := m.managed.Relaunch, m.versionOf
+	return func() tea.Msg {
+		c, cancel := context.WithTimeout(context.Background(), checkTimeout)
+		defer cancel()
+		v, err := versionOf(c, exe)
+		return msgs.UpdateUpgradeCheckedMsg{Version: v, Err: err}
+	}
+}
+
+// upgradeChecked ends an upgrade by the package manager: a newer den is
+// installed and can be restarted into, or the manager had nothing newer.
+func (m Model) upgradeChecked(msg msgs.UpdateUpgradeCheckedMsg) Model {
+	switch {
+	case msg.Err != nil:
+		m.state = stateInstallError
+		m.installErr = "the upgrade ran, but den could not tell which version it installed: " + msg.Err.Error()
+	case update.SameVersion(msg.Version, m.version):
+		m.state = stateUpdateAvailable
+		m.upgradeNote = fmt.Sprintf("%s installed nothing newer than %s: %s may not have reached it yet. Try again later.",
+			m.managed.Name, m.version, m.latest)
+	default:
+		m.state = stateInstallDone
+		m.release.Version = update.Canonical(msg.Version)
+		m.upgradedBy, m.relaunch = m.managed.Name, m.managed.Relaunch
+		m.confirmRestart = update.CanReexec
+	}
+	return m
 }
 
 // install starts installing rel through the step chain. skip, when set, is
@@ -464,6 +588,9 @@ func (m Model) View(width, height int, focused bool) string {
 		if m.managed != nil {
 			lines = append(lines, "", dim.Render("Installed by "+m.managed.Name+" — "+m.managed.How()+":"),
 				code.Render("   "+m.managed.Upgrade))
+			if m.upgradeNote != "" {
+				lines = append(lines, "", lipgloss.NewStyle().Foreground(lipgloss.Color("#F5A623")).Render(m.upgradeNote))
+			}
 			statusLines = append(statusLines, lines...)
 			break
 		}
@@ -501,10 +628,25 @@ func (m Model) View(width, height int, focused bool) string {
 		}
 		statusLines = append(statusLines, lines...)
 
-	case stateInstallDone:
+	case stateUpgrading:
+		name, cmd := "", ""
+		if m.managed != nil {
+			name, cmd = m.managed.Name, m.managed.Upgrade
+		}
 		statusLines = append(statusLines,
-			lipgloss.NewStyle().Foreground(lipgloss.Color("#04B575")).Bold(true).
-				Render(fmt.Sprintf("✓ Installed %s successfully", m.release.Version)),
+			lipgloss.NewStyle().Foreground(lipgloss.Color("#ECFD65")).Bold(true).Render("⠋ Upgrading with "+name+"…"),
+			"",
+			dim.Render("den handed the terminal to:"),
+			code.Render("   "+cmd),
+		)
+
+	case stateInstallDone:
+		done := fmt.Sprintf("✓ Installed %s successfully", m.release.Version)
+		if m.upgradedBy != "" {
+			done = fmt.Sprintf("✓ %s installed %s", m.upgradedBy, m.release.Version)
+		}
+		statusLines = append(statusLines,
+			lipgloss.NewStyle().Foreground(lipgloss.Color("#04B575")).Bold(true).Render(done),
 			"",
 			dim.Render("Restart den to use the new version."),
 		)
@@ -513,8 +655,12 @@ func (m Model) View(width, height int, focused bool) string {
 		}
 
 	case stateInstallError:
+		failed := "Install failed"
+		if m.managed != nil {
+			failed = "Upgrade failed"
+		}
 		lines := []string{
-			lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5F87")).Bold(true).Render("Install failed"),
+			lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5F87")).Bold(true).Render(failed),
 		}
 		for line := range strings.SplitSeq(m.installErr, ": ") {
 			lines = append(lines, lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5F87")).Render("  "+line))
@@ -540,6 +686,9 @@ func (m Model) View(width, height int, focused bool) string {
 	if m.confirmRestart {
 		status = m.renderRestartPrompt(width)
 	}
+	if m.confirmUpgrade {
+		status = m.renderUpgradePrompt(width)
+	}
 	// The rows around the status: a blank, the title, the version, two blanks
 	// and the hint.
 	status = clampRows(status, height-6)
@@ -558,7 +707,13 @@ func (m Model) View(width, height int, focused bool) string {
 			keys = []components.HelpKey{{Key: "y", Text: "restart now"}, {Key: "n", Text: "later"}}
 		case m.state == stateInstallDone && update.CanReexec:
 			keys = []components.HelpKey{{Key: "r", Text: "restart"}, check, changelog, versions, help}
-		case m.state == stateUpdateAvailable && m.managed != nil:
+		case m.confirmUpgrade:
+			keys = []components.HelpKey{{Key: "y", Text: "upgrade"}, {Key: "n", Text: "cancel"}}
+		case m.state == stateUpgrading:
+			keys = nil
+		case (m.state == stateUpdateAvailable || m.state == stateInstallError) && m.managed != nil && m.managed.Runnable:
+			keys = []components.HelpKey{check, {Key: "i", Text: "upgrade"}, {Key: "y", Text: "copy command"}, changelog, versions, help}
+		case (m.state == stateUpdateAvailable || m.state == stateInstallError) && m.managed != nil:
 			keys = []components.HelpKey{check, {Key: "y", Text: "copy upgrade command"}, changelog, versions, help}
 		case m.state == stateUpdateAvailable || m.state == stateInstallError:
 			keys = []components.HelpKey{check, {Key: "i", Text: "install"}, changelog, versions, help}
@@ -613,6 +768,31 @@ func clampRows(view string, rows int) string {
 	}
 	more := lipgloss.NewStyle().Foreground(lipgloss.Color("#626262")).Render("  …")
 	return strings.Join(append(lines[:rows-1], more), "\n")
+}
+
+// renderUpgradePrompt asks before den hands the terminal to the package
+// manager, and says what will run.
+func (m Model) renderUpgradePrompt(width int) string {
+	warn := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#F5A623"))
+	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("#9B9B9B"))
+	code := lipgloss.NewStyle().Foreground(lipgloss.Color("#ECFD65"))
+	lines := []string{
+		warn.Render("Upgrade with " + m.managed.Name + "?"),
+		"",
+		dim.Render("den hands the terminal to:"),
+		code.Render("  " + m.managed.Upgrade),
+		dim.Render("and comes back when it ends and you press Enter."),
+		"",
+		lipgloss.NewStyle().Bold(true).Render("Upgrade? ") +
+			components.Hints(components.HelpKey{Key: "y", Text: "upgrade"}, components.HelpKey{Key: "n", Text: "cancel"}),
+	}
+	return lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("#F5A623")).
+		Padding(1, 2).
+		MarginLeft(2).
+		Width(max(width-10, 20) + 2).
+		Render(strings.Join(lines, "\n"))
 }
 
 // renderRestartPrompt asks whether to restart into the installed version and
@@ -718,12 +898,20 @@ func (m Model) renderHelp(width, height int) string {
 			"",
 			head.Render("Installed by "+m.managed.Name),
 			"",
-			dim.Render(m.managed.Name+" upgrades this den, not this panel: it would"),
-			dim.Render("otherwise list a version that is no longer there. The"),
-			dim.Render("check still says when a newer den is out; "+m.managed.How()+":"),
+			dim.Render(m.managed.Name+" upgrades this den, not den itself: its"),
+			dim.Render("records would otherwise list a version that is no longer"),
+			dim.Render("there. The check still says when a newer den is out;"),
+			dim.Render(m.managed.How()+":"),
 			code.Render("  "+m.managed.Upgrade),
 			dim.Render("updates.pin and updates.channel do not apply."),
 		)
+		if m.managed.Runnable {
+			lines = append(lines, "",
+				dim.Render("i runs it here: den hands the terminal to "+m.managed.Name+","),
+				dim.Render("comes back when it ends and offers to restart into the"),
+				dim.Render("version it installed."),
+			)
+		}
 	}
 	install := []string{
 		dim.Render("  i   auto-install latest release"),
@@ -735,6 +923,16 @@ func (m Model) renderHelp(width, height int) string {
 	if m.managed != nil {
 		install = []string{
 			dim.Render("  y   copy the " + m.managed.Name + " upgrade command"),
+			dim.Render("  v   list every version (s notes, x skip in checks,"),
+			dim.Render("      p release candidates)"),
+		}
+	}
+	if m.managed != nil && m.managed.Runnable {
+		install = []string{
+			dim.Render("  i   upgrade with " + m.managed.Name + ", in this terminal"),
+			dim.Render("  y   copy the " + m.managed.Name + " upgrade command"),
+			dim.Render("  r   restart into the version it installed"),
+			dim.Render("      (closes every open connection)"),
 			dim.Render("  v   list every version (s notes, x skip in checks,"),
 			dim.Render("      p release candidates)"),
 		}

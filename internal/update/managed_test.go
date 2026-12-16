@@ -1,6 +1,11 @@
 package update
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/lukaszgard/den/internal/platform"
@@ -112,5 +117,61 @@ func TestManagedInstruction(t *testing.T) {
 	page := Managed{Name: "the system package manager", Upgrade: ReleasesPage}
 	if got := page.Instruction(); got != "install the newer package from: "+ReleasesPage {
 		t.Errorf("a page says what to do there: %q", got)
+	}
+}
+
+// den runs the upgrade itself only where the new binary can replace the one
+// that runs, and restarts through the path the manager links it at: Homebrew
+// deletes the versioned folder the running den came from.
+func TestManagedRunnableAndRelaunch(t *testing.T) {
+	env := func(k string) string { return map[string]string{"USERPROFILE": `C:\Users\ana`}[k] }
+	for _, c := range []struct {
+		exe, goos, family string
+		runnable          bool
+		relaunch          string
+	}{
+		{"/opt/homebrew/Caskroom/den/1.14.0/den", "darwin", "", true, "/opt/homebrew/bin/den"},
+		{"/usr/local/Caskroom/den/1.14.0/den", "darwin", "", true, "/usr/local/bin/den"},
+		{"/home/linuxbrew/.linuxbrew/Caskroom/den/1.14.0/den", "linux", platform.Debian, true, "/home/linuxbrew/.linuxbrew/bin/den"},
+		{"/opt/homebrew/Cellar/den/1.14.0/bin/den", "darwin", "", true, "/opt/homebrew/bin/den"},
+		{"/usr/bin/den", "linux", platform.Debian, true, "/usr/bin/den"},
+		{"/usr/bin/den", "linux", platform.Fedora, true, "/usr/bin/den"},
+		{"/usr/bin/den", "linux", platform.OtherDistro, false, ""},
+		{`C:\Users\ana\scoop\apps\den\current\den.exe`, "windows", "", false, ""},
+		{`C:\Users\ana\AppData\Local\Microsoft\WinGet\Packages\lukaszgard.den_x\den.exe`, "windows", "", false, ""},
+	} {
+		got, ok := ManagedBy(c.exe, c.goos, "arm64", env, c.family)
+		if !ok || got.Runnable != c.runnable || got.Relaunch != c.relaunch {
+			t.Errorf("%s on %s: %+v, %v; want runnable=%v relaunch=%q", c.exe, c.goos, got, ok, c.runnable, c.relaunch)
+		}
+	}
+}
+
+// VersionOf reads the version `den --version` prints first, and refuses what
+// is not den's answer.
+func TestVersionOf(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in binaries are shell scripts")
+	}
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil { //nolint:gosec // a stand-in binary
+			t.Fatal(err)
+		}
+		return p
+	}
+	ctx := context.Background()
+	if v, err := VersionOf(ctx, write("den", `echo "den 1.14.1 (commit abc1234, built 2026-12-16T10:00:00Z)"`)); err != nil || v != "1.14.1" {
+		t.Errorf("VersionOf = %q, %v; want 1.14.1", v, err)
+	}
+	if _, err := VersionOf(ctx, write("other", `echo "something 2.0"`)); err == nil || !strings.Contains(err.Error(), "not den's version") {
+		t.Errorf("another program's answer: err = %v", err)
+	}
+	if _, err := VersionOf(ctx, write("broken", "exit 3")); err == nil {
+		t.Error("a failing binary must be an error")
+	}
+	if _, err := VersionOf(ctx, filepath.Join(dir, "missing")); err == nil {
+		t.Error("a missing binary must be an error")
 	}
 }

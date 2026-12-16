@@ -222,6 +222,22 @@ func TestStopTakesTheProcessGroupDown(t *testing.T) {
 	}
 }
 
+// A stopped process is what Stop wants, so finding it already gone is not an
+// error. Its group kill can take the leader down and the reaper collect it
+// before Stop's own kill, which then got Go's "process already finished": the
+// test above failed that way on a loaded CI runner, and a VPN disconnect logged
+// it. Stopping a process that has ended takes the same path every time.
+func TestStopAfterTheProcessEndedIsNotAnError(t *testing.T) {
+	s := NewSupervisor(10)
+	if err := s.StartWith(context.Background(), StartOptions{ProcessGroup: true}, "sh", "-c", "exit 0"); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, s, 5*time.Second)
+	if err := s.Stop(); err != nil {
+		t.Fatalf("Stop after the process ended = %v, want nil", err)
+	}
+}
+
 func TestEnvAndDir(t *testing.T) {
 	dir := t.TempDir()
 	s := NewSupervisor(10)

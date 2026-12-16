@@ -3,6 +3,7 @@ package process
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -231,7 +232,13 @@ func (s *Supervisor) Stop() error {
 	if s.running && s.pgid != 0 {
 		_ = killGroupID(s.pgid)
 	}
-	return s.cmd.Process.Kill()
+	// The group kill may have taken the leader down and the wait collected it
+	// already, or the process ended before Stop: either way it is stopped,
+	// which is what Stop is for, not an error.
+	if err := s.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return err
+	}
+	return nil
 }
 
 // IsRunning reports whether the supervised process is alive.

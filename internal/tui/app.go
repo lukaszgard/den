@@ -242,14 +242,20 @@ type AppModel struct {
 	err           string
 
 	// restart is set when the user confirmed restarting into a freshly
-	// installed version; the CLI re-execs once the program has exited.
-	restart bool
+	// installed version; the CLI re-execs once the program has exited, the
+	// binary at restartExe when a package manager installed it.
+	restart    bool
+	restartExe string
 	// shutDown is set by the first Shutdown.
 	shutDown bool
 }
 
 // RestartRequested reports whether den quit to restart into a new version.
 func (m *AppModel) RestartRequested() bool { return m.restart }
+
+// RestartExecutable is the binary a restart runs: the path a package manager
+// linked the den it upgraded at, or "" for den's own binary.
+func (m *AppModel) RestartExecutable() string { return m.restartExe }
 
 // Options configures the TUI.
 type Options struct {
@@ -739,6 +745,27 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updatesPane, c = m.updatesPane.Update(msg, false)
 		cmds = append(cmds, c)
 
+	// ── upgrade by the package manager that installed den ──────────────────
+	case msgs.UpdateUpgradeRanMsg:
+		if msg.Err != nil {
+			m.logger.Error("update: " + msg.Manager + " did not upgrade den: " + msg.Err.Error())
+		} else {
+			m.logger.Info("update: " + msg.Manager + " finished; asking the new den its version")
+		}
+		var c tea.Cmd
+		m.updatesPane, c = m.updatesPane.Update(msg, false)
+		cmds = append(cmds, c)
+
+	case msgs.UpdateUpgradeCheckedMsg:
+		if msg.Err != nil {
+			m.logger.Error("update: " + msg.Err.Error())
+		} else {
+			m.logger.Info("update: the package manager's den is " + msg.Version)
+		}
+		var c tea.Cmd
+		m.updatesPane, c = m.updatesPane.Update(msg, false)
+		cmds = append(cmds, c)
+
 	// ── the version picker's release list ──────────────────────────────────
 	case msgs.UpdateReleasesMsg:
 		if msg.Err != nil {
@@ -758,7 +785,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case msgs.UpdateRestartMsg:
 		m.logger.Info("restarting into " + msg.Version)
 		m.Shutdown()
-		m.restart = true
+		m.restart, m.restartExe = true, msg.Exe
 		return m, tea.Sequence(m.setPointer(pointerOwn), tea.Quit)
 
 	// ── open file in $EDITOR ───────────────────────────────────────────────

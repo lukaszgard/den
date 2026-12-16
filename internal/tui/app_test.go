@@ -1036,6 +1036,26 @@ func TestRestartAfterInstall(t *testing.T) {
 	}
 }
 
+// After a package manager upgraded den, the restart runs the path the manager
+// links den at: Homebrew deletes the folder the running binary came from.
+// After den's own install the path is left to the CLI, which runs den's own
+// binary.
+func TestRestartAfterAPackageManagerUpgradeKeepsItsPath(t *testing.T) {
+	h := newHarness(t, managerWith(), nil)
+	h.send(msgs.UpdateUpgradeCheckedMsg{Version: "9.9.9"}) // not package-managed here: nothing happens
+	h.send(msgs.UpdateRestartMsg{Version: "v9.9.9", Exe: "/opt/homebrew/bin/den"})
+	if !h.quit || !h.m.RestartRequested() || h.m.RestartExecutable() != "/opt/homebrew/bin/den" {
+		t.Fatalf("quit %v, restart %v, exe %q; want a restart through /opt/homebrew/bin/den",
+			h.quit, h.m.RestartRequested(), h.m.RestartExecutable())
+	}
+
+	own := newHarness(t, managerWith(), nil)
+	own.send(msgs.UpdateRestartMsg{Version: "v9.9.9"})
+	if !own.m.RestartRequested() || own.m.RestartExecutable() != "" {
+		t.Fatalf("den's own install should restart den's own binary, exe %q", own.m.RestartExecutable())
+	}
+}
+
 // The install can finish while the user types somewhere else. The prompt
 // waits in Updates; elsewhere only a flash says so, and a y typed into a
 // filter stays text.

@@ -22,6 +22,7 @@ candidates too, for the people who try a release before it ships.
 A den installed by a **package manager** (Homebrew, Scoop, winget or a Linux
 package) is upgraded by that package manager, not by den: the check still says
 when a newer release is out, and the pane gives the command that upgrades den.
+With Homebrew, apt or dnf, `i` runs that command for you, in the terminal.
 See [Installed by a package manager](#installed-by-a-package-manager).
 
 A restart is a quit followed by a fresh start, so it **closes every open
@@ -101,6 +102,7 @@ The versions a person skips are not in `den.yaml`: they are that machine's own, 
 |-----|-------|--------|
 | `c` | Updates | Check for a new version |
 | `i` | Updates | Download, verify and install it |
+| `i` | Updates, den installed by Homebrew, apt or dnf | Run the package manager's upgrade command, after a question |
 | `y` | Updates, den installed by a package manager | Copy the package manager's upgrade command |
 | `y` | restart prompt | Restart into the installed version now |
 | `n` / `esc` | restart prompt | Later: keep running the old version |
@@ -149,9 +151,32 @@ anyway.
 | Another Linux package | `/usr/bin/den` elsewhere (Arch, Alpine) | the newer package from the [latest release](https://github.com/lukaszgard/den/releases/latest) |
 
 Such a den still checks for a newer release when it starts. The pane then says
-who installed den and shows the command, `y` copies it, and `i` installs
-nothing. The version picker lists every release and their notes, but `enter`
-only says who upgrades den. From a shell, `den update` prints the command where
+who installed den and shows the command, and `y` copies it.
+
+With **Homebrew, apt or dnf**, `i` runs the command for you:
+
+1. den asks "Upgrade with Homebrew?" and shows the command; only `y` goes on.
+2. den hands the terminal to the command, as it does to your editor. You see
+   everything it prints and answer what it asks: Homebrew's question whether
+   to trust the tap, or `sudo`'s password for apt and dnf. The apt command
+   downloads its package into a temporary folder that goes when it ends.
+3. When the command ends, it waits for Enter, so you can read its output, and
+   den comes back with your connections as they were.
+4. den asks the den the manager installed its version (`den --version` at
+   `<prefix>/bin/den` for Homebrew, `/usr/bin/den` for a package). A newer one
+   is installed: the pane offers the restart, which runs it from that path,
+   since Homebrew deletes the folder the running den came from. The same one:
+   the manager had nothing newer yet (Homebrew's tap updates a few minutes
+   after a release), and the pane says so. A command that failed shows its exit
+   status; its output was in the terminal.
+
+Scoop and winget cannot replace a `den.exe` that is running, so on Windows `i`
+runs nothing and the pane only shows the command: quit den and run it. Neither
+can den run anything for a package on another distribution (Arch, Alpine),
+which has only a page to download from.
+
+The version picker lists every release and their notes, but `enter` only says
+who upgrades den. From a shell, `den update` prints the command where
 it would suggest `den update install`, `den update --json` names it
 (`managed_by`, `upgrade`), and `den update install` refuses before it downloads
 anything.

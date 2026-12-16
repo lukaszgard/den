@@ -11,3 +11,8 @@ const CanReexec = false
 func Reexec() error {
 	return errors.New("restarting in place is not supported on Windows")
 }
+
+// ReexecAt is not supported on Windows either.
+func ReexecAt(string) error {
+	return errors.New("restarting in place is not supported on Windows")
+}
