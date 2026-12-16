@@ -19,8 +19,8 @@ offering a bad version back: a person **skips** it on their machine, a team
 **yank** a release for everyone. `updates.channel: prerelease` offers release
 candidates too, for the people who try a release before it ships.
 
-A den installed by a **package manager** (Homebrew, Scoop, winget or a Linux
-package) is upgraded by that package manager, not by den: the check still says
+A den installed by a **package manager** (Homebrew, Scoop or a Linux package)
+is upgraded by that package manager, not by den: the check still says
 when a newer release is out, and the pane gives the command that upgrades den.
 With Homebrew, apt or dnf, `i` runs that command for you, in the terminal.
 See [Installed by a package manager](#installed-by-a-package-manager).
@@ -145,7 +145,6 @@ anyway.
 |--------------|--------------|--------------|
 | Homebrew | `…/Caskroom/den/…` (`…/Cellar/den/…` for a formula) | `brew upgrade lukaszgard/den/den` |
 | Scoop | `$SCOOP\apps\den\…` or `$SCOOP_GLOBAL\apps\den\…` | `scoop update den` |
-| winget | `…\WinGet\Packages\lukaszgard.den_…\` | `winget upgrade lukaszgard.den` |
 | A `.deb` | `/usr/bin/den` on Debian or Ubuntu | `curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.deb && sudo apt install ./den_linux_amd64.deb` |
 | An `.rpm` | `/usr/bin/den` on Fedora or RHEL | `sudo dnf install https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.rpm` |
 | Another Linux package | `/usr/bin/den` elsewhere (Arch, Alpine) | the newer package from the [latest release](https://github.com/lukaszgard/den/releases/latest) |
@@ -170,8 +169,8 @@ With **Homebrew, apt or dnf**, `i` runs the command for you:
    after a release), and the pane says so. A command that failed shows its exit
    status; its output was in the terminal.
 
-Scoop and winget cannot replace a `den.exe` that is running, so on Windows `i`
-runs nothing and the pane only shows the command: quit den and run it. Neither
+Scoop cannot replace a `den.exe` that is running, so on Windows `i` runs
+nothing and the pane only shows the command: quit den and run it. Neither
 can den run anything for a package on another distribution (Arch, Alpine),
 which has only a page to download from.
 

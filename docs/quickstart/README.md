@@ -33,13 +33,11 @@ has to be done once.
 brew install lukaszgard/den/den
 ```
 
-**Windows, with Scoop or winget:**
+**Windows, with Scoop:**
 
 ```powershell
 scoop bucket add den https://github.com/lukaszgard/homebrew-den
 scoop install den/den
-# or
-winget install lukaszgard.den
 ```
 
 **Without a package manager**, the install script:

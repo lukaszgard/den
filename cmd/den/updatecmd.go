@@ -309,9 +309,9 @@ update checks from offering the version you leave again.
 It asks first at a terminal; anywhere else it needs --yes. It does not restart
 anything: the next den you start is the new one.
 
-A den installed by Homebrew, Scoop, winget or a Linux package belongs to that
-package manager, which upgrades it: install then changes nothing and prints
-the manager's command.`,
+A den installed by Homebrew, Scoop or a Linux package belongs to that package
+manager, which upgrades it: install then changes nothing and prints the
+manager's command.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
