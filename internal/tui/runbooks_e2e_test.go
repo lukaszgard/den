@@ -12,7 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 
 	"github.com/lukaszgard/den/internal/config"
 	"github.com/lukaszgard/den/internal/runbook"
@@ -106,7 +106,7 @@ func TestRunbookViewEndToEnd(t *testing.T) {
 	// Runbooks is the third entry of the default menu.
 	den.waitText("Developer Environment Navigator")
 	for range 2 {
-		den.s.SendKey(vt.KeyPressEvent{Code: vt.KeyDown})
+		den.s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyDown})
 	}
 	den.waitText("Run your scripts")
 	den.typeText("l")
@@ -123,13 +123,13 @@ func TestRunbookViewEndToEnd(t *testing.T) {
 
 	// Files lists the folder as tree does, the run den kept folded into logs/.
 	for range 3 {
-		den.s.SendKey(vt.KeyPressEvent{Code: vt.KeyRight})
+		den.s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyRight})
 	}
 	den.waitText("logs/  1 run · History")
 	den.waitText("└── runbook.yaml")
 	den.assertFrame(36)
 	// enter shows the file picked in the tab; esc goes back to the tree.
-	den.s.SendKey(vt.KeyPressEvent{Code: vt.KeyDown})
+	den.s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyDown})
 	den.enter()
 	den.waitText("── run.sh")
 	den.waitText("basename")

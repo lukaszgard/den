@@ -5,7 +5,7 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 
 	"github.com/lukaszgard/den/internal/termsession"
 )
@@ -30,9 +30,9 @@ func (t *TermView) Cursor() *tea.Cursor {
 	cur := tea.NewCursor(c.X, c.Y)
 	cur.Blink = c.Blink
 	switch c.Style {
-	case vt.CursorUnderline:
+	case cvt.CursorUnderline:
 		cur.Shape = tea.CursorUnderline
-	case vt.CursorBar:
+	case cvt.CursorBar:
 		cur.Shape = tea.CursorBar
 	}
 	return cur
@@ -45,7 +45,7 @@ func (t *TermView) HandleKey(msg tea.KeyPressMsg) {
 
 // keySink is where keys go: a session, or a bare emulator in the tests.
 type keySink interface {
-	SendKey(k vt.KeyPressEvent)
+	SendKey(k cvt.KeyPressEvent)
 	SendText(text string)
 	Paste(text string)
 }
@@ -70,9 +70,11 @@ type chord struct {
 	mod  tea.KeyMod
 }
 
-// modifiedKeys are the ctrl and shift variants of the navigation keys. The
-// emulator encodes no modifiers on those, so they are sent as the xterm
-// sequences readline and the pagers expect (ctrl+arrows move by words).
+// modifiedKeys are the ctrl and shift variants of the navigation keys, sent as
+// the xterm sequences readline and the pagers expect (ctrl+arrows move by
+// words). The emulator only learned to encode modifiers in charm.land/cvt, and
+// sends these same sequences; alt on top of one is still an escape prefix here,
+// where xterm would fold it into the modifier number.
 var modifiedKeys = map[chord]string{
 	{tea.KeyUp, tea.ModCtrl}:    "\x1b[1;5A",
 	{tea.KeyDown, tea.ModCtrl}:  "\x1b[1;5B",
@@ -142,28 +144,28 @@ func sendKey(to keySink, msg tea.KeyPressMsg) {
 	// has always been sent the plain one.
 	// (shift+tab alone is the exception: the emulator has a sequence for it.)
 	case k.Code == tea.KeyTab && rest == tea.ModShift:
-		to.SendKey(vt.KeyPressEvent{Code: vt.KeyTab, Mod: mod})
+		to.SendKey(cvt.KeyPressEvent{Code: cvt.KeyTab, Mod: mod})
 	case plainKeys[k.Code] && rest&^(tea.ModCtrl|tea.ModShift) == 0:
-		to.SendKey(vt.KeyPressEvent{Code: k.Code, Mod: mod &^ (tea.ModCtrl | tea.ModShift)})
+		to.SendKey(cvt.KeyPressEvent{Code: k.Code, Mod: mod &^ (tea.ModCtrl | tea.ModShift)})
 	// ctrl+@ and ctrl+space are the NUL character, which the emulator knows as
 	// ctrl+space; typed with shift (the 2 key) a keyboard-enhancing terminal
 	// reports it as ctrl+shift+2.
 	case rest&tea.ModCtrl != 0 && (k.Code == '@' || k.Code == tea.KeySpace || (k.Code == '2' && rest&tea.ModShift != 0)):
-		to.SendKey(vt.KeyPressEvent{Code: vt.KeySpace, Mod: mod &^ tea.ModShift})
+		to.SendKey(cvt.KeyPressEvent{Code: cvt.KeySpace, Mod: mod &^ tea.ModShift})
 	// ctrl+_ is also ctrl+/, ctrl+- and ctrl+shift+- (undo in readline; a plain
 	// terminal sends the same character for ctrl+-); ctrl+^ is ctrl+shift+6.
 	case rest&tea.ModCtrl != 0 && (k.Code == '/' || k.Code == '-'):
-		to.SendKey(vt.KeyPressEvent{Code: '_', Mod: mod&^tea.ModShift | tea.ModCtrl})
+		to.SendKey(cvt.KeyPressEvent{Code: '_', Mod: mod&^tea.ModShift | tea.ModCtrl})
 	case rest&tea.ModCtrl != 0 && k.Code == '6' && rest&tea.ModShift != 0:
-		to.SendKey(vt.KeyPressEvent{Code: '^', Mod: mod&^tea.ModShift | tea.ModCtrl})
+		to.SendKey(cvt.KeyPressEvent{Code: '^', Mod: mod&^tea.ModShift | tea.ModCtrl})
 	// A control key arrives as its letter with ctrl: ctrl+a is 'a', ctrl+] is
 	// ']'. The emulator turns those into the control characters.
 	case rest == tea.ModCtrl && (k.Code >= 'a' && k.Code <= 'z' || strings.ContainsRune("[\\]^_", k.Code)):
-		to.SendKey(vt.KeyPressEvent{Code: k.Code, Mod: mod})
+		to.SendKey(cvt.KeyPressEvent{Code: k.Code, Mod: mod})
 	// ctrl+shift+a is a different key to a keyboard-enhancing terminal, but the
 	// control character is the same one ctrl+a sends.
 	case rest == tea.ModCtrl|tea.ModShift && k.Code >= 'a' && k.Code <= 'z':
-		to.SendKey(vt.KeyPressEvent{Code: k.Code, Mod: mod &^ tea.ModShift})
+		to.SendKey(cvt.KeyPressEvent{Code: k.Code, Mod: mod &^ tea.ModShift})
 	// A character with no text of its own: alt+b is the letter and alt, and
 	// alt+shift+b the upper-case letter, whether or not the terminal reports
 	// the shifted code.
