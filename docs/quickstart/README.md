@@ -36,7 +36,7 @@ brew install lukaszgard/den/den
 **Windows, with Scoop or winget:**
 
 ```powershell
-scoop bucket add den https://github.com/lukaszgard/scoop-den
+scoop bucket add den https://github.com/lukaszgard/homebrew-den
 scoop install den/den
 # or
 winget install lukaszgard.den

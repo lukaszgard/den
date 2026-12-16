@@ -337,7 +337,7 @@ Draft it with: make release-draft VERSION=$version [REF=<feature branch>]"
 			echo "  ok  $name"
 		done
 	done
-	for f in dist/homebrew/Casks/den.rb dist/scoop/den.json; do
+	for f in dist/homebrew/Casks/den.rb dist/scoop/bucket/den.json; do
 		[ -f "$f" ] || die "GoReleaser wrote no $f"
 		echo "  ok  ${f#dist/}"
 	done

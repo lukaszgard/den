@@ -27,7 +27,7 @@ team that hosts its own copy of the releases in S3 points the scripts at it with
 | OS | Install | Upgrade |
 |----|---------|---------|
 | macOS, Linux | `brew install lukaszgard/den/den` | `brew upgrade lukaszgard/den/den` |
-| Windows | `scoop bucket add den https://github.com/lukaszgard/scoop-den`, then `scoop install den/den` | `scoop update den` |
+| Windows | `scoop bucket add den https://github.com/lukaszgard/homebrew-den`, then `scoop install den/den` | `scoop update den` |
 | Windows | `winget install lukaszgard.den` | `winget upgrade lukaszgard.den` |
 | Debian, Ubuntu | `curl -fsSLO https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.deb && sudo apt install ./den_linux_amd64.deb` | the same command |
 | Fedora, RHEL | `sudo dnf install https://github.com/lukaszgard/den/releases/latest/download/den_linux_amd64.rpm` | the same command |
@@ -72,14 +72,14 @@ xattr -d com.apple.quarantine den
 ### Scoop (Windows)
 
 ```powershell
-scoop bucket add den https://github.com/lukaszgard/scoop-den   # once
+scoop bucket add den https://github.com/lukaszgard/homebrew-den   # once
 scoop install den/den     # install
 scoop update den          # upgrade
 scoop uninstall den       # uninstall
 ```
 
-The bucket [lukaszgard/scoop-den](https://github.com/lukaszgard/scoop-den) is updated by
-every release.
+The bucket is the `bucket/` folder of [lukaszgard/homebrew-den](https://github.com/lukaszgard/homebrew-den),
+the repository that is also den's Homebrew tap; every release updates it.
 
 ### winget (Windows)
 

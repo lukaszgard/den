@@ -19,7 +19,7 @@ The Updates panel keeps den current. den checks for a newer release when it star
 - Copy the commands to install by hand, when den cannot write to its own folder.
 - On a den a package manager installed, see who installed it and its upgrade command, such as `brew upgrade lukaszgard/den/den`, and copy the command with `y`.
 - Install den on another machine, or pin a version, with the install script: `curl -fsSL https://github.com/lukaszgard/den/releases/latest/download/install.sh | sh -s -- --version v1.0.0` (`install.ps1` on Windows).
-- Or install it with a package manager, which then upgrades it: `brew install lukaszgard/den/den` on macOS and Linux, `scoop install den/den` after `scoop bucket add den https://github.com/lukaszgard/scoop-den`, or `winget install lukaszgard.den` on Windows.
+- Or install it with a package manager, which then upgrades it: `brew install lukaszgard/den/den` on macOS and Linux, `scoop install den/den` after `scoop bucket add den https://github.com/lukaszgard/homebrew-den`, or `winget install lukaszgard.den` on Windows.
 - Keys: press `h` in the Updates panel.
 
 ## Before you start
