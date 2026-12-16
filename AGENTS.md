@@ -118,7 +118,9 @@ skills/den/         Agent Skill shipped to users; .claude/skills/ holds this rep
 - A tool den runs is described once, in `internal/prereq/catalog.go`: install recipes
   per platform (checked against the vendor's docs, never guessed package IDs), version
   pattern, minimum version with the reason. den prints install commands; it never runs
-  a package manager.
+  a package manager. The one exception is den's own upgrade: when Homebrew, apt or dnf
+  installed den, the Updates pane runs that manager's command after the user says yes,
+  in the terminal den hands it (`internal/update/managed.go`, `Runnable`).
 - New transport → `internal/service/ssmfwd/transport.go` + `config.TransportSpec` +
   validation + doctor needs. Skill: `add-transport`.
 - New TUI pane → screen model + adapter in `panes.go` + `paneMetadata`. Skill: `new-pane`.
