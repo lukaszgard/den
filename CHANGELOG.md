@@ -1,5 +1,49 @@
 # Changelog
 
+## [1.14.1] - 2026-12-16
+
+**In a terminal tab, Alt with an arrow or a function key now reaches the program as xterm sends
+it.** Alt+← arrives as `\e[1;3D` and Alt+F5 as `\e[15;3~`, where den sent an escape in front of
+the plain key (`\e\e[D`), so a program reads these keys in den as it does in your own terminal.
+This release is also the first that Homebrew and Scoop receive from the release itself:
+`brew upgrade lukaszgard/den/den` and `scoop update den` pick it up. Nothing in den's commands or
+`den.yaml` changed.
+
+### 🖥 The dashboard
+
+- Terminal tabs run on `charm.land/cvt` 1.0.0, the new name of the terminal emulator
+  (`github.com/charmbracelet/x/vt` 0.1.0 before). It encodes a cursor, editing or function key
+  pressed with Shift, Alt or Ctrl the way xterm does, and den hands Alt on those keys to it: that
+  is the change above. Alt on top of Ctrl or Shift is still an escape in front of den's own
+  sequence (`\e\e[1;5D` for Alt+Ctrl+←).
+- Glamour 2.1.0, which draws the Help panel and the changelog: padding and indents render faster,
+  a code block's colours are built for each render instead of once, and HTML entities inside a
+  link are decoded.
+- Routine updates, with nothing to notice in den: Bubble Tea 2.2.0,
+  `github.com/charmbracelet/x/ansi` 0.12.0 and `golang.org/x/sys` 0.51.0.
+
+### 📦 Install and updates
+
+- The release updates the Homebrew cask and the Scoop manifest in `lukaszgard/homebrew-den` on
+  its own. 1.14.0 could not (GoReleaser refused how the tokens were written in its config), and
+  its cask and manifest were added there by hand.
+- The Scoop bucket is `scoop bucket add den https://github.com/lukaszgard/homebrew-den`, the
+  repository that is also the Homebrew tap. The `lukaszgard/scoop-den` that 1.14.0's notes first
+  gave never existed.
+
+### 🔌 Data stores and tunnels
+
+- Routine updates, with nothing to notice in den: the AWS SDK for Go (`aws-sdk-go-v2` 1.49.1,
+  `config` 1.33.30, `credentials` 1.21.11, `ssooidc` 1.45.0, `elasticache` 1.66.4, `memorydb`
+  1.43.4, `opensearch` 1.89.2, `rds` 1.136.1, `redshift` 1.73.2, `redshiftserverless` 1.48.1,
+  `secretsmanager` 1.51.4, `ssm` 1.84.4) and `smithy-go` 1.29.0.
+
+### 🤖 AI agents
+
+- The MCP Go SDK 1.9.1 (1.8.0 before), which `den mcp` serves agents with: errors carry the
+  standard JSON-RPC codes, and the stdio transport's limit on a message's size no longer depends
+  on how the message arrives in reads.
+
 ## [1.14.0] - 2026-12-15
 
 **Install den with your package manager, which then keeps it up to date.**
