@@ -23,6 +23,12 @@ connections keep running meanwhile.
 - `y` still copies the command. On Windows, Scoop and winget cannot replace a `den.exe` that is
   running, so there the panel only shows the command, to run after quitting den.
 
+### 🔌 Data stores and tunnels
+
+- Disconnecting the VPN no longer writes `supervisor stop: os: process already finished` to its
+  log. Stopping a process that had just ended counted as a failed stop, although the process was
+  gone, which is all a stop is for.
+
 ## [1.14.1] - 2026-12-16
 
 **In a terminal tab, Alt with an arrow or a function key now reaches the program as xterm sends
