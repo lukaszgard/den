@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"charm.land/cvt"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"github.com/charmbracelet/x/xpty"
 )
 
@@ -55,12 +55,12 @@ type Session struct {
 	// mu guards the emulator, which is fed by the pty reader and read by the
 	// view, and the fields below it.
 	mu           sync.Mutex
-	emu          *vt.Emulator
+	emu          *cvt.Emulator
 	cols, rows   int
 	cursorHidden bool
 	// cursorStyle and cursorSteady are what the program asked for with DECSCUSR:
 	// vim switches to a bar for insert mode.
-	cursorStyle  vt.CursorStyle
+	cursorStyle  cvt.CursorStyle
 	cursorSteady bool
 	// altScreen and appCursorKeys are what the program switched on: see FullScreen.
 	altScreen, appCursorKeys bool
@@ -101,7 +101,7 @@ func Start(cmd Command, cols, rows int) (*Session, error) {
 		pty:     p,
 		cmd:     c,
 		cancel:  cancel,
-		emu:     vt.NewEmulator(cols, rows),
+		emu:     cvt.NewEmulator(cols, rows),
 		cols:    cols,
 		rows:    rows,
 		out:     newOutbox(),
@@ -109,11 +109,11 @@ func Start(cmd Command, cols, rows int) (*Session, error) {
 		done:    make(chan struct{}),
 	}
 	// The callbacks run inside emu.Write, which already holds mu.
-	s.emu.SetCallbacks(vt.Callbacks{
+	s.emu.SetCallbacks(cvt.Callbacks{
 		CursorVisibility: func(visible bool) { s.cursorHidden = !visible },
 		// The emulator names the second argument blink but passes whether the
 		// cursor is steady (TestCursorFollowsWhatTheProgramAsksFor pins it).
-		CursorStyle: func(style vt.CursorStyle, steady bool) {
+		CursorStyle: func(style cvt.CursorStyle, steady bool) {
 			s.cursorStyle, s.cursorSteady = style, steady
 		},
 		AltScreen: func(on bool) { s.altScreen = on },
@@ -264,7 +264,7 @@ func (s *Session) programInFront() bool {
 
 // SendKey sends a key press, encoded for the mode the program put the
 // terminal in (arrow keys differ inside a pager).
-func (s *Session) SendKey(k vt.KeyPressEvent) {
+func (s *Session) SendKey(k cvt.KeyPressEvent) {
 	s.input(func() { s.emu.SendKey(k) })
 }
 
@@ -319,7 +319,7 @@ func (s *Session) View() string {
 // row from the top left) and how it asked to have it drawn.
 type Cursor struct {
 	X, Y  int
-	Style vt.CursorStyle
+	Style cvt.CursorStyle
 	Blink bool
 }
 

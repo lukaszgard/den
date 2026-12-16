@@ -8,23 +8,23 @@ import (
 	"github.com/lukaszgard/den/internal/tui/testkeys"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 // emulatorSink sends keys to a bare emulator, the same one a session uses, so
 // the tests see the bytes a client would receive rather than an intermediate
 // value this package made up.
-type emulatorSink struct{ emu *vt.Emulator }
+type emulatorSink struct{ emu *cvt.Emulator }
 
-func (e emulatorSink) SendKey(k vt.KeyPressEvent) { e.emu.SendKey(k) }
-func (e emulatorSink) SendText(text string)       { e.emu.SendText(text) }
-func (e emulatorSink) Paste(text string)          { e.emu.Paste(text) }
+func (e emulatorSink) SendKey(k cvt.KeyPressEvent) { e.emu.SendKey(k) }
+func (e emulatorSink) SendText(text string)        { e.emu.SendText(text) }
+func (e emulatorSink) Paste(text string)           { e.emu.Paste(text) }
 
 // received returns what the client is sent for msg. setup, when given, is
 // written to the emulator first, as output of the client that switches a mode.
 func received(t *testing.T, msg tea.Msg, setup string) string {
 	t.Helper()
-	emu := vt.NewEmulator(80, 24)
+	emu := cvt.NewEmulator(80, 24)
 	var got bytes.Buffer
 	read := make(chan struct{})
 	go func() {
@@ -81,10 +81,12 @@ func TestKeysReachTheClientAsATerminalSendsThem(t *testing.T) {
 		{"ctrl+\\", testkeys.Press("ctrl+\\"), "\x1c"},
 		{"ctrl+]", testkeys.Press("ctrl+]"), "\x1d"},
 		{"ctrl+_ undoes", testkeys.Press("ctrl+_"), "\x1f"},
-		// Alt is an escape prefix: readline's word motions.
+		// Alt is an escape prefix on a character: readline's word motions.
 		{"alt+b", testkeys.Press("alt+b"), "\x1bb"},
 		{"alt+backspace", testkeys.Press("alt+backspace"), "\x1b\x7f"},
-		{"alt+left", testkeys.Press("alt+left"), "\x1b\x1b[D"},
+		// On a cursor or function key the emulator sends xterm's modifier form
+		// (3 is alt), as xterm, iTerm2, Ghostty and kitty do by default.
+		{"alt+left", testkeys.Press("alt+left"), "\x1b[1;3D"},
 		{"ctrl+right moves a word", testkeys.Press("ctrl+right"), "\x1b[1;5C"},
 		{"ctrl+left moves a word", testkeys.Press("ctrl+left"), "\x1b[1;5D"},
 		{"shift+up", testkeys.Press("shift+up"), "\x1b[1;2A"},
@@ -125,7 +127,7 @@ func TestKeysReachTheClientAsATerminalSendsThem(t *testing.T) {
 		{"ctrl+page down", testkeys.Press("ctrl+pgdown"), "\x1b[6;5~"},
 		{"insert", testkeys.Press("insert"), "\x1b[2~"},
 		{"f1", testkeys.Press("f1"), "\x1bOP"},
-		{"alt+f5", tea.KeyPressMsg{Code: tea.KeyF5, Mod: tea.ModAlt}, "\x1b\x1b[15~"},
+		{"alt+f5", tea.KeyPressMsg{Code: tea.KeyF5, Mod: tea.ModAlt}, "\x1b[15;3~"},
 		// shift+enter is a new line for an agent's prompt; the emulator speaks no
 		// kitty protocol, so the line feed ctrl+j sends stands for it.
 		{"shift+enter", testkeys.Press("shift+enter"), "\n"},

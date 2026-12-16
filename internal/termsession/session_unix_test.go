@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 // These tests run real programs on a real pty: what they guard — that the
@@ -84,14 +84,14 @@ func TestViewHasOneLinePerRow(t *testing.T) {
 func TestTextAndKeysReachTheProcess(t *testing.T) {
 	s := shell(t, `read x; echo "got:$x"`)
 	s.SendText("abc")
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitText(t, s, "got:abc")
 }
 
 func TestPasteReachesTheProcess(t *testing.T) {
 	s := shell(t, `read x; echo "got:$x"`)
 	s.Paste("pasted words")
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitText(t, s, "got:pasted words")
 }
 
@@ -138,7 +138,7 @@ func TestProcessSeesTheTerminalSize(t *testing.T) {
 	s := shell(t, `stty size; read x; stty size; read x`)
 	waitText(t, s, "24 80")
 	s.Resize(100, 30)
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	view := waitText(t, s, "30 100")
 	if got := strings.Count(view, "\n") + 1; got != 30 {
 		t.Fatalf("view has %d lines after the resize, want 30", got)
@@ -155,7 +155,7 @@ func TestProcessSeesTheTerminalSize(t *testing.T) {
 func TestCtrlCInterruptsTheForegroundJob(t *testing.T) {
 	s := shell(t, `echo ready; exec sleep 600`)
 	waitText(t, s, "ready")
-	s.SendKey(vt.KeyPressEvent{Code: 'c', Mod: vt.ModCtrl})
+	s.SendKey(cvt.KeyPressEvent{Code: 'c', Mod: cvt.ModCtrl})
 	waitDone(t, s)
 	var exit *exec.ExitError
 	if err := s.ExitErr(); !errors.As(err, &exit) {
@@ -197,7 +197,7 @@ func TestChangedFiresWhenTheProcessExits(t *testing.T) {
 	case <-s.Changed():
 	default:
 	}
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	deadline := time.After(wait)
 	for s.Alive() {
 		select {
@@ -239,7 +239,7 @@ func TestInputAfterTheExitIsDropped(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		s.SendText("typed into a dead terminal")
-		s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+		s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 		s.Paste("pasted too")
 		s.Resize(90, 20)
 		close(done)
@@ -264,10 +264,10 @@ func TestCursorIsReportedWhileTheProcessRuns(t *testing.T) {
 	if !ok || c.X != len("prompt> ") || c.Y != 0 {
 		t.Fatalf("cursor = %+v, %v; want it after the prompt, at column 8 of row 0", c, ok)
 	}
-	if c.Style != vt.CursorBlock || !c.Blink {
+	if c.Style != cvt.CursorBlock || !c.Blink {
 		t.Fatalf("cursor = %+v; a program that asked for nothing gets a blinking block", c)
 	}
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitDone(t, s)
 	if c, ok := s.Cursor(); ok {
 		t.Fatalf("a cursor %+v is still reported after the exit", c)
@@ -280,15 +280,15 @@ func TestCursorFollowsWhatTheProgramAsksFor(t *testing.T) {
 	s := shell(t, `printf '\033[6 qbar'; read x; printf '\033[?25lhidden'; read y`)
 	waitText(t, s, "bar")
 	c, ok := s.Cursor()
-	if !ok || c.Style != vt.CursorBar || c.Blink {
+	if !ok || c.Style != cvt.CursorBar || c.Blink {
 		t.Fatalf("cursor = %+v, %v; want a steady bar", c, ok)
 	}
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitText(t, s, "hidden")
 	if c, ok := s.Cursor(); ok {
 		t.Fatalf("cursor %+v reported while the program hides it", c)
 	}
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitDone(t, s)
 }
 
@@ -319,9 +319,9 @@ func TestFullScreenFollowsTheProgram(t *testing.T) {
 	if s.FullScreen() {
 		t.Fatal("a program at its prompt is not full-screen")
 	}
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitFullScreen(t, s, true)
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitFullScreen(t, s, false)
 }
 
@@ -343,9 +343,9 @@ func interactive(t *testing.T) *Session {
 func TestAJobThatSwitchesTheArrowsIsFullScreen(t *testing.T) {
 	s := interactive(t)
 	s.SendText(`sh -c "printf '\033[?1h\033='; read x; printf '\033[?1l\033>'"`)
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitFullScreen(t, s, true)
-	s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter})
+	s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter})
 	waitFullScreen(t, s, false)
 }
 

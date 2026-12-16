@@ -14,8 +14,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/cvt"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 
 	"github.com/lukaszgard/den/internal/config"
 	"github.com/lukaszgard/den/internal/service"
@@ -125,9 +125,9 @@ func (sc screen) waitGone(text string) string {
 }
 
 func (sc screen) typeText(text string) { sc.s.SendText(text) }
-func (sc screen) enter()               { sc.s.SendKey(vt.KeyPressEvent{Code: vt.KeyEnter}) }
-func (sc screen) esc()                 { sc.s.SendKey(vt.KeyPressEvent{Code: vt.KeyEscape}) }
-func (sc screen) ctrl(r rune)          { sc.s.SendKey(vt.KeyPressEvent{Code: r, Mod: vt.ModCtrl}) }
+func (sc screen) enter()               { sc.s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEnter}) }
+func (sc screen) esc()                 { sc.s.SendKey(cvt.KeyPressEvent{Code: cvt.KeyEscape}) }
+func (sc screen) ctrl(r rune)          { sc.s.SendKey(cvt.KeyPressEvent{Code: r, Mod: cvt.ModCtrl}) }
 func (sc screen) run(line string)      { sc.typeText(line); sc.enter() }
 
 // assertFrame checks that den's frame starts at the top of the terminal: a

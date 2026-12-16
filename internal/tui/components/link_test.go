@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/cvt"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 )
 
 // links is Links of a Linker that has seen no frame.
@@ -17,9 +17,9 @@ func links(frame string) (string, Zones) {
 }
 
 // drawn is line as a terminal draws it, to read each cell's style and link.
-func drawn(t *testing.T, line string) *vt.Emulator {
+func drawn(t *testing.T, line string) *cvt.Emulator {
 	t.Helper()
-	e := vt.NewEmulator(80, 2)
+	e := cvt.NewEmulator(80, 2)
 	t.Cleanup(func() { _ = e.Close() })
 	if _, err := e.Write([]byte(line)); err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func colorsEqual(a, b color.Color) bool {
 
 // linkCells checks that the cells [x0, x1) of line 0 of e link to target,
 // drawn in want's style, and that the cells either side of them do not.
-func linkCells(t *testing.T, e *vt.Emulator, x0, x1 int, target string) {
+func linkCells(t *testing.T, e *cvt.Emulator, x0, x1 int, target string) {
 	t.Helper()
 	want := drawn(t, linkOn+"x").CellAt(0, 0)
 	for x := x0; x < x1; x++ {
