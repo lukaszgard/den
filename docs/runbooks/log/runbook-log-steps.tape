@@ -53,13 +53,13 @@ Type "T"
 Sleep 3s     # Read: the lines without their times, and T: show time to bring them back
 
 # ── Back, and a copy ──────────────────────────────────────────────────────────
-# Notice: esc ends the search, then the full screen; c copies the whole log.
+# Notice: esc ends the search, then the full screen; C copies the whole log.
 Escape
 Sleep 1s     # Back: the search ends
 Escape
 Sleep 1s     # Back: the header and the tabs
-Sleep 1s     # Act: c copies the log
-Type "c"
+Sleep 1s     # Act: C copies the log
+Type "C"
 Wait+Screen@5s /copied \d+ lines/
 Sleep 2s     # Read: the flash
 

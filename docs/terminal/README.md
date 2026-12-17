@@ -131,6 +131,7 @@ While den has the keyboard (after `Esc` or `ctrl+t`, or on the Logs tab):
 | `x`                          | Close the selected tab; asks `y` first while its client is still running |
 | `d`                          | Disconnect; asks `y` first while terminals are running, since it stops them |
 | `c` `r` `a` `y` `Y` `p` `Esc` | As before                                                              |
+| `C` `ctrl+l`                 | Copy / clear the log, on the Logs tab only: over a terminal they do nothing |
 
 `y`, `Y` and `p` copy to the system clipboard. Where there is none (a Linux machine without
 `xclip`/`wl-copy`, a session over SSH) den asks the terminal to set it (OSC 52), which most

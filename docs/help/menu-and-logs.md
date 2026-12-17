@@ -11,6 +11,7 @@ The left menu lists den's panels; `menu_order` and `disabled_panes` choose which
 - Order the menu, and hide the panels you do not use.
 - Read den's own log in the Logs panel, newest at the bottom: warnings in orange, errors in red.
 - Follow your runbook runs there too, with their colours, and hide them with `o` when you want den's own lines alone.
+- Copy the whole panel with `C`, without its colours, or empty it with `ctrl+l` to copy only what happens next; the log file, if you set one, keeps every line.
 - Write the log to a file as well, for a bug report or a long session.
 - Record more (`debug`, `trace`) while you chase a problem, or less (`warn`, `error`).
 - See the loaded `den.yaml` with its line numbers and the problems den found in it, filter its lines, and open it in your editor from the Config panel.

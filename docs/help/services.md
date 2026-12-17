@@ -11,6 +11,7 @@ A service is one data store in the Connect list: a database, a cache, a search d
 - Connect a store and get it on `127.0.0.1:<local_port>`, with the credential it accepts minted for you and renewed while connected.
 - Open a service's detail view: its status, local port, the connect command, the credential's time left, the log, and terminal tabs with the client already logged in.
 - Copy the command that connects a client, and for stores with a token or password, the same command with it inlined.
+- Copy a service's whole log from its detail view with `C`, or clear it with `ctrl+l`, so that only what happens next is there to read and copy.
 - Reopen the forward by itself when it drops, for example on the SSM idle timeout (`reconnect`, or the toggle in the detail view), retrying after 5 seconds and backing off to a minute.
 - Filter the Connect list as you type, by name, type or environment.
 - Connect stores from scripts and AI agents too: `den mcp` exposes the same services.

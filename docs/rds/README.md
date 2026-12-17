@@ -97,7 +97,8 @@ the SSM session), `credential_profile` (**the identity the token is minted as**)
    [terminal tab](../terminal/README.md) next to the logs, already logged in. `Esc`
    gives the keyboard back to den.
 4. In the detail view, `Y` copies the same command with the token inline, for use on
-   another machine. `p` copies only the token, and `r` re-mints it now.
+   another machine. `p` copies only the token, and `r` re-mints it now. `C` copies the
+   whole log and `ctrl+l` clears it.
 5. `d` disconnects. It also stops the clients in the service's terminal tabs, so in
    the detail view it asks first while any of them is running.
 

@@ -141,7 +141,8 @@ No AWS credentials or SSM plugin required — the Tunnel feature runs arbitrary 
 
 `r`, `m` and `H` also work in the detail view (`Enter`). Lowercase `h` opens the
 shortcuts pop-up, here and in the detail view, which is why the health-check toggle
-is the uppercase `H`.
+is the uppercase `H`. In the detail view, `C` copies the tunnel's whole log and
+`ctrl+l` clears it.
 
 ### Runtime toggles
 

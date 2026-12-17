@@ -3,7 +3,9 @@
 When something fails, start with `den doctor`: it checks the tools, the AWS profiles, the
 logins and the local ports den.yaml needs, and prints the command that fixes each gap.
 Add `--deep` to also ask SSM whether each bastion is online. The Logs panel (`L`) and
-the service's own log show what den ran and what it answered.
+the service's own log show what den ran and what it answered. `C` copies either whole for a
+bug report; `ctrl+l` empties it first, so the copy after you reproduce the problem holds
+only that.
 
 Each entry below says what you see, why it happens and what to do, and links to the page
 that goes deeper. Errors specific to one data store are in the Troubleshooting section of

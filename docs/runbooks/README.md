@@ -805,7 +805,7 @@ runbooks:
 | `1`–`9`      | Jump to a terminal and type into it                                  |
 | `enter`      | Type into a terminal; restart an exited one; on History, a run's whole log; on Files, show the file picked |
 | `↑` `↓`      | Scroll Run and About; pick a run in History, or scroll its whole log; pick a file in Files, or scroll the one shown |
-| `/` `n` `f` `T` `w` `s` `c` | On Run or History: search, full screen, timestamps, wrap, follow and copy the log; see [Reading a run's log](#reading-a-runs-log) |
+| `/` `n` `f` `T` `w` `s` `C` | On Run or History: search, full screen, timestamps, wrap, follow and copy the log (`c` copies too); see [Reading a run's log](#reading-a-runs-log) |
 | `esc`        | One step back, then the list: from a terminal, den's keys first; a search ends, then full screen; from a run's whole log, back to the runs; from a file shown, back to the tree |
 
 A sequence's view has Run, History and an About that lists its steps; it has no folder of
@@ -835,7 +835,7 @@ view's keys. Here the log is full screen, its times hidden, a search kept:
   paused  /error  2/2  n/N: next/previous  /: new search  s: follow  T: show time  w: wrap
 ```
 
-On a screen this narrow the end of the line (`g/G`, `f`, `c`) is cut; `h` lists every key.
+On a screen this narrow the end of the line (`g/G`, `f`, `C`) is cut; `h` lists every key.
 
 | Key            | Action |
 |----------------|--------|
@@ -846,9 +846,9 @@ On a screen this narrow the end of the line (`g/G`, `f`, `c`) is cut; `h` lists 
 | `w`            | Wrap long lines on / off; without it they are cut at the edge. |
 | `s`            | Follow new lines on / off. Scrolling up or jumping to a match stops it too, so a live run does not pull the view away; the log's line says `paused` until `s`, `G` or a scroll down to the end makes it `following` again. |
 | `g` `G`        | Top / bottom (or `home`, `end`). The bottom follows new lines again. |
-| `c`            | Copy the whole log, not only what is on screen: without its colours, with the timestamps if they are shown. |
+| `C`            | Copy the whole log, not only what is on screen: without its colours, with the timestamps if they are shown. `C` copies a log everywhere in den; `c`, the key it had first here, still works. |
 
-- On History's list, `/` and `f` open the picked run's log first, and `c` copies it.
+- On History's list, `/` and `f` open the picked run's log first, and `C` copies it.
 - `T` and `w` hold for every runbook you open until den exits; they are not saved.
 - `esc` goes back one step at a time: the search, then full screen, then from a run's log to
   the runs, then to the list. Moving to another tab ends the search and full screen.

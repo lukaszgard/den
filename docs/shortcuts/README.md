@@ -18,40 +18,42 @@ off; that text is now in the Help panel, which scrolls.
 ╭──────────────────────────────────────────────────────────────────────────────────────╮
 │  rds  orders-int  Status: ● CONNECTED  Local port: 50111  Auto-reconnect: ●          │
 │ ──────────────────────────────────────────────────────────────────────────────────── │
-│  psql "host=local╭──────────────────────────────────────────────────────╮            │
-│ ─────────────────│  Shortcuts — orders-int                              │─────────── │
-│─ Logs │ 1 psql ● │                                                      │            │
-│ ─────────────────│  Connection                                          │─────────── │
-│Starting session w│    c      Connect: open the tunnel, mint a token     │            │
-│Port 50111 opened │    d      Disconnect: close tunnel and terminals     │            │
-│Waiting for connec│    a      SSM port-forward auto-reconnect on/off     │            │
-│IAM token generate│    a reopens it after a drop (SSM idle timeout).     │            │
-│                  │                                                      │            │
-│                  │  Token                                               │            │
-│                  │    r      Mint a new token now                       │            │
-│                  │    p      Copy the token                             │            │
-│                  │    Renewed while connected, auto-reconnect or not.   │            │
-│                  │                                                      │            │
-│                  │  Clipboard                                           │            │
-│                  │    y      Copy the connect command                   │            │
-│                  │    Y      Copy it with the token inlined             │            │
-│                  │                                                      │            │
-│                  │  Terminal tabs                                       │            │
-│                  │    t      New tab: the client, already logged in     │            │
-│                  │    ← →    Previous / next tab (or tab, shift+tab)    │            │
-│                  │    1-9    Jump to a terminal and type into it        │            │
-│                  │    enter  Type into the selected tab, or restart it  │            │
-│                  │    n      Rename the selected tab                    │            │
-│                  │    x      Close the selected tab                     │            │
-│                  │    While typing, esc or ctrl+t returns to den.       │            │
-│                  │                                                      │            │
-│                  │  View                                                │            │
-│                  │    ↑ ↓    Scroll the logs (pgup, pgdn by page)       │            │
-│                  │    h ?    Open or close this help                    │            │
-│                  │    esc    Back to the list                           │            │
-│                  │                                                      │            │
-│                  │  esc: close                                          │            │
-│                  ╰──────────────────────────────────────────────────────╯            │
+│  psql "host=local╭───────────────────────────────────────────────────────╮           │
+│ ─────────────────│  Shortcuts — orders-int                               │────────── │
+│─ Logs │ 1 psql ● │                                                       │           │
+│ ─────────────────│  Connection                                           │────────── │
+│Starting session w│    c       Connect: open the tunnel, mint a token     │           │
+│Port 50111 opened │    d       Disconnect: close tunnel and terminals     │           │
+│Waiting for connec│    a       SSM port-forward auto-reconnect on/off     │           │
+│IAM token generate│    a reopens it after a drop (SSM idle timeout).      │           │
+│                  │                                                       │           │
+│                  │  Token                                                │           │
+│                  │    r       Mint a new token now                       │           │
+│                  │    p       Copy the token                             │           │
+│                  │    Renewed while connected, auto-reconnect or not.    │           │
+│                  │                                                       │           │
+│                  │  Clipboard                                            │           │
+│                  │    y       Copy the connect command                   │           │
+│                  │    Y       Copy it with the token inlined             │           │
+│                  │                                                       │           │
+│                  │  Terminal tabs                                        │           │
+│                  │    t       New tab: the client, already logged in     │           │
+│                  │    ← →     Previous / next tab (or tab, shift+tab)    │           │
+│                  │    1-9     Jump to a terminal and type into it        │           │
+│                  │    enter   Type into the selected tab, or restart it  │           │
+│                  │    n       Rename the selected tab                    │           │
+│                  │    x       Close the selected tab                     │           │
+│                  │    Back to den: esc (twice in an editor) or ctrl+t    │           │
+│                  │                                                       │           │
+│                  │  View                                                 │           │
+│                  │    ↑ ↓     Scroll the logs (pgup, pgdn by page)       │           │
+│                  │    C       Copy all the logs, without colours         │           │
+│                  │    ctrl+l  Clear the logs: only new lines stay        │           │
+│                  │    h ?     Open or close this help                    │           │
+│                  │    esc     Back to the list                           │           │
+│                  │                                                       │           │
+│                  │  esc: close                                           │           │
+│                  ╰───────────────────────────────────────────────────────╯           │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
   h: help  c: connect  d: disconnect  t: terminal  r: refresh  a: auto-reconnect  …
 ```
@@ -100,12 +102,22 @@ service:
 | Clipboard       | `y` copy the command                  | every service but a VPN                                          |
 |                 | `Y` copy it with the token inlined    | services whose command can carry it                              |
 | Terminal tabs   | `t`, `←` `→`, `1`-`9`, `Enter`, `n`, `x` | services with [terminal tabs](../terminal/README.md): every tunnelled data store |
-| View            | `↑` `↓`, `h` `?`, `Esc`               | every service                                                    |
+| View            | `↑` `↓`, `C` copy the log, `ctrl+l` clear it, `h` `?`, `Esc` | every service                             |
 | den             | `M` the mouse to the terminal         | every service                                                    |
 
 `r` means three different things depending on the service, which is the main reason
 the pop-up exists: a new token for RDS, the reconnect toggle for a tunnel or a VPN,
 and a re-read of the token cache for an SSO session.
+
+**`C` copies the whole log and `ctrl+l` clears it**, in the detail view of every service
+and in the Logs panel. `C` takes every line the log holds, not only what is on screen,
+without its colours. `ctrl+l` empties the log itself, not only the view of it: the lines do
+not come back when you leave with `Esc` and return, so what you copy next is only what
+happened since (clear, reproduce the problem, `C`). It asks nothing first: unlike a letter,
+`ctrl+l` is not pressed by mistake. Both act on the log only while it is on screen, not
+over a terminal tab. In the Logs panel `C` leaves out the run output `o` hides, `ctrl+l`
+clears that too, and `logs.file_location` keeps every line. A runbook's log has `C` (`c`
+too) but no `ctrl+l`: a run starts with an empty log, and History is the record of past runs.
 
 **`a` is auto-reconnect, not token refresh.** The token needs no toggle: den renews
 it by itself about two minutes before it expires. `a` decides whether the tunnel is
