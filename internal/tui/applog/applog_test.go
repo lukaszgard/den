@@ -158,3 +158,40 @@ func plain(lines []string) []string {
 	}
 	return out
 }
+
+// Clear empties the panel, den's lines and the runs' alike, and says how many
+// went; Version moves so the panel redraws, and the file keeps every line.
+func TestClearEmptiesThePanelNotTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "den.log")
+	l := New()
+	t.Cleanup(l.Close)
+	if err := l.Configure("info", path); err != nil {
+		t.Fatal(err)
+	}
+	l.Info("before")
+	l.Output("backup", "a run's line")
+	v := l.Version()
+
+	if n := l.Clear(); n != 2 {
+		t.Fatalf("Clear = %d, want the 2 lines it dropped", n)
+	}
+	if got := l.Lines(true); len(got) != 0 {
+		t.Fatalf("lines left after Clear: %q", got)
+	}
+	if l.Version() == v {
+		t.Fatal("Version did not move: the panel would keep showing the old lines")
+	}
+	l.Info("after")
+	if got := l.Lines(true); len(got) != 1 || !strings.Contains(ansi.Strip(got[0]), "after") {
+		t.Fatalf("lines after Clear and a new one: %q", got)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"before", "a run's line", "after"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("the file lost %q:\n%s", want, data)
+		}
+	}
+}

@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.16.0] - 2026-12-17
+
+**Copy a whole log with `C`, and start it over with `ctrl+l`.** App Logs and the detail view of
+every service, VPN and tunnels included, could only be copied by dragging over what was on
+screen. Now `C` copies every line the log holds, without its colours, and `ctrl+l` empties it:
+clear the log, reproduce the problem, then copy only what happened since. Nothing in `den.yaml`
+or den's commands changed.
+
+### 🖥 The dashboard
+
+- `C` copies the whole log in App Logs, in a service's detail view and in a runbook's Run and
+  History logs, and the status bar says how many lines it took. In App Logs the run output `o`
+  hides stays out of the copy. In a runbook's log `c`, its copy key until now, still works.
+- `ctrl+l` clears App Logs and the log of a service's detail view at once, without a question.
+  The lines leave den, not only the screen: leaving the detail view and coming back does not
+  bring them back. In App Logs the run output `o` hides goes too, and `logs.file_location`
+  keeps every line. The log then follows the lines that come next, even if it was scrolled up.
+- Both keys act on the log only while it is on screen: over a terminal tab they do nothing. A
+  runbook's log has no `ctrl+l`, since a run starts with an empty log and History is the record
+  of past runs.
+- The shortcuts pop-up (`h`) of the detail view lists both keys under View, for every service.
+
 ## [1.15.0] - 2026-12-16
 
 **Upgrade a den Homebrew installed with `i`, without leaving den.** When Homebrew, apt or dnf

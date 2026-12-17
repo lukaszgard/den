@@ -153,6 +153,8 @@ func (t *Tunnel) Logs() []string { return t.sup.Logs() }
 
 func (t *Tunnel) LogSeq() uint64 { return t.sup.LogSeq() }
 
+func (t *Tunnel) ClearLogs() { t.sup.ResetLogs() }
+
 func (t *Tunnel) ConnectCommand() string { return t.engine.ConnectCommand() }
 
 // ToggleReconnect flips the runtime auto-reconnect setting and returns the new value.

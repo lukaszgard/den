@@ -186,6 +186,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 			break
 		}
+		// Before the keys of each type, which end on the VPN's: the log keys
+		// are every service's. They act on the log only while it is on
+		// screen, not under a terminal tab.
+		if handled, cmd := m.logKey(msg); handled {
+			cmds = append(cmds, cmd)
+			break
+		}
 		if m.svc.Info().Type == service.TypeVPN {
 			switch msg.String() {
 			case "r":
@@ -331,6 +338,41 @@ func (m Model) Wheel(up bool) (Model, tea.Cmd) {
 		key = tea.KeyPressMsg{Code: tea.KeyUp}
 	}
 	return m.Update(key)
+}
+
+// logKey handles the keys of the log, C to copy it whole and ctrl+l to clear
+// it, and reports whether msg was one. A terminal tab on screen hides the log,
+// so they are left to it: no lines go that cannot be seen going.
+func (m *Model) logKey(msg tea.KeyPressMsg) (handled bool, cmd tea.Cmd) {
+	if m.terminal() != nil {
+		return false, nil
+	}
+	switch msg.String() {
+	case "C":
+		return true, m.logView.Copy()
+	case "ctrl+l":
+		lc, ok := m.svc.(service.LogClearer)
+		if !ok {
+			return false, nil
+		}
+		n := m.logView.Len()
+		if n == 0 {
+			return true, flash("nothing to clear")
+		}
+		// No question first: ctrl+l is not pressed by mistake as a letter
+		// can be, and it is the shell's clear screen.
+		lc.ClearLogs()
+		*m = m.refreshLogs()
+		// What comes next is what the log was cleared for: follow it, even
+		// if the log was scrolled up.
+		m.logView.GotoBottom()
+		return true, flash("cleared " + components.LineCount(n))
+	}
+	return false, nil
+}
+
+func flash(text string) tea.Cmd {
+	return func() tea.Msg { return msgs.StatusFlashMsg{Text: text} }
 }
 
 // tabKey handles the keys of the terminal tabs, and the answer to a
@@ -640,6 +682,10 @@ func serviceKeys(svc service.Service) []helpKey {
 		} else if holdsToken {
 			keys = append(keys, helpKey{"p", "copy token"})
 		}
+	}
+	keys = append(keys, helpKey{"C", "copy logs"})
+	if _, ok := svc.(service.LogClearer); ok {
+		keys = append(keys, helpKey{"ctrl+l", "clear logs"})
 	}
 	return append(keys, helpKey{"esc", "back"})
 }

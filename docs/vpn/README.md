@@ -235,6 +235,8 @@ Windows: WSL's traffic is routed through Windows, so it normally uses the host's
 
 `r` and `H` also work in the detail view. Lowercase `h` opens the shortcuts pop-up,
 here and in the detail view, which is why the health-check toggle is the uppercase `H`.
+In the detail view, `C` copies the VPN's whole log and `ctrl+l` clears it, so a copy
+taken after a failed login holds only that attempt.
 
 ### Runtime toggles
 

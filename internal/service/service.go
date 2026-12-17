@@ -139,6 +139,14 @@ type Service interface {
 	LogSeq() uint64
 }
 
+// LogClearer is implemented by services whose log can be emptied while den
+// runs: ctrl+l in the detail view, so that only what comes next stays to be
+// read or copied. It empties the buffer itself, not a view of it, so the old
+// lines do not come back when the view is opened again.
+type LogClearer interface {
+	ClearLogs()
+}
+
 // Describer is implemented by services whose config carries a free-text
 // description, which the TUI shows alongside the service's name.
 type Describer interface {

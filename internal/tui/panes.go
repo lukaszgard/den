@@ -373,7 +373,7 @@ func (p logsAdapter) help() []helpEntry {
 	if p.m.OutputHidden() {
 		output = "show run output"
 	}
-	return []helpEntry{{"tab", "switch panel"}, {"↑↓", "scroll"}, {"o", output}, {"q", "quit"}}
+	return []helpEntry{{"tab", "switch panel"}, {"↑↓", "scroll"}, {"o", output}, {"C", "copy"}, {"ctrl+l", "clear"}, {"q", "quit"}}
 }
 
 // ── Help ─────────────────────────────────────────────────────────────────────

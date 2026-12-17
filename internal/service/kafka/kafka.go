@@ -60,6 +60,8 @@ func (s *Service) Logs() []string { return s.logs.Lines() }
 
 func (s *Service) LogSeq() uint64 { return s.logs.Seq() }
 
+func (s *Service) ClearLogs() { s.logs.Reset() }
+
 func (s *Service) ConnectCommand() string {
 	return fmt.Sprintf("kafka-console-consumer --bootstrap-server localhost:%d --topic <topic>", s.port)
 }

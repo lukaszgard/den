@@ -77,7 +77,7 @@ func TestEveryServiceTypeHasShortcuts(t *testing.T) {
 			t.Fatalf("%s: groups = %+v, want Connection first and View last", typ, groups)
 		}
 		keys := shortcutKeys(m.svc, false)
-		for _, k := range []string{"c", "d", "h", "?", "esc"} {
+		for _, k := range []string{"c", "d", "C", "ctrl+l", "h", "?", "esc"} {
 			if keys[k] == "" {
 				t.Errorf("%s: the pop-up does not explain %q", typ, k)
 			}
@@ -186,7 +186,9 @@ func TestShortcutsFollowTheService(t *testing.T) {
 	t.Run("a VPN", func(t *testing.T) {
 		keys := shortcutKeys(&toggleSvc{fakeSvc: &fakeSvc{typ: service.TypeVPN}}, false)
 		has(t, keys, "c", "d", "r", "H")
-		// The view of a VPN handles neither the monitor toggle nor the clipboard.
+		// The view of a VPN handles neither the monitor toggle nor a copy of
+		// a command: C, the log's, is its only copy key.
+		has(t, keys, "C", "ctrl+l")
 		lacks(t, keys, "m", "y", "Y", "p", "a")
 	})
 	t.Run("an AWS SSO session", func(t *testing.T) {
