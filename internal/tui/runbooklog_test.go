@@ -116,15 +116,15 @@ func TestTimestampsHideForEveryRunbookOpened(t *testing.T) {
 	}
 }
 
-// c copies the whole log, not the screen, without its colours, the times as
-// they are shown.
+// C copies the whole log, not the screen, without its colours, the times as
+// they are shown; c, the key it had first, still does.
 func TestCopyTakesTheWholeLogWithoutColours(t *testing.T) {
 	copied := clipboard(t)
 	f := runbookHarness(t)
 	f.longRun()
-	f.press("c")
+	f.press("C")
 	if !strings.Contains(*copied, "line 1\n") || !strings.Contains(*copied, "ERROR something broke") || strings.Contains(*copied, "\x1b") {
-		t.Fatalf("c should copy every line, without escape sequences:\n%q", *copied)
+		t.Fatalf("C should copy every line, without escape sequences:\n%q", *copied)
 	}
 	if !strings.Contains(*copied, "] line 1\n") {
 		t.Errorf("the copy should keep the times shown:\n%q", *copied)
@@ -133,9 +133,10 @@ func TestCopyTakesTheWholeLogWithoutColours(t *testing.T) {
 	if view := plain(f.m); !strings.Contains(view, "copied "+strconv.Itoa(n)+" lines") {
 		t.Errorf("the flash should say how many lines were copied (%d):\n%s", n, view)
 	}
+	*copied = ""
 	f.press("T", "c")
 	if strings.Contains(*copied, "] line 1\n") || !strings.Contains(*copied, "line 1\n") {
-		t.Errorf("with the times hidden, the copy should have none:\n%q", *copied)
+		t.Errorf("c should copy too, and with the times hidden the copy should have none:\n%q", *copied)
 	}
 }
 

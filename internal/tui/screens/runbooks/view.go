@@ -589,7 +589,8 @@ func (v View) logKey(msg tea.KeyPressMsg) (View, tea.Cmd, bool) {
 			return v, flash("following new lines"), true
 		}
 		return v, flash("paused: new lines no longer scroll the log"), true
-	case "c":
+	// C is the copy key of every log in den; c, the first one here, stays.
+	case "c", "C":
 		return v, v.copyLog(), true
 	case "esc", "backspace":
 		switch {
@@ -661,11 +662,10 @@ func (v View) copyLog() tea.Cmd {
 	if v.tab() == tabHistory {
 		log, empty = &v.histLog, len(v.history) == 0
 	}
-	n := log.Len()
-	if empty || n == 0 {
+	if empty {
 		return flash("nothing to copy")
 	}
-	return components.Copy(log.PlainText(), fmt.Sprintf("copied %d %s", n, plural(n, "line", "lines")))
+	return log.Copy()
 }
 
 // endSearch ends the search of the log, typed or kept.
@@ -1297,7 +1297,7 @@ func (v View) logBar() string {
 		case len(v.history) == 0:
 			return ""
 		case !v.histOpen:
-			return "  " + components.Hints(key("/", "search"), key("f", "full screen"), v.timeKey(), v.wrapKey(), key("c", "copy"))
+			return "  " + components.Hints(key("/", "search"), key("f", "full screen"), v.timeKey(), v.wrapKey(), key("C", "copy"))
 		}
 		log = &v.histLog
 	default:
@@ -1319,7 +1319,7 @@ func (v View) logBar() string {
 	if v.full {
 		full = "leave full screen"
 	}
-	keys = append(keys, key("s", follow), v.timeKey(), v.wrapKey(), key("g/G", "top/bottom"), key("f", full), key("c", "copy"))
+	keys = append(keys, key("s", follow), v.timeKey(), v.wrapKey(), key("g/G", "top/bottom"), key("f", full), key("C", "copy"))
 	return line + components.Hints(keys...)
 }
 
@@ -1409,8 +1409,8 @@ func (v View) Shortcuts() []components.ShortcutGroup {
 			{Keys: "w", Text: "Wrap long lines on / off, for every runbook until den exits"},
 			{Keys: "s", Text: "Follow new lines on / off (scrolling up or a jump to a match stops it)"},
 			{Keys: "g G", Text: "Top / bottom (or home, end); the bottom follows new lines again"},
-			{Keys: "c", Text: "Copy the whole log, without its colours"},
-			{Keys: "/ f c", Text: "On History's list: the same for the run picked"},
+			{Keys: "C", Text: "Copy the whole log, without its colours (c too)"},
+			{Keys: "/ f C", Text: "On History's list: the same for the run picked"},
 		}},
 		{Title: "View", Keys: []components.Shortcut{
 			{Keys: "↑ ↓", Text: "Scroll Run, About or a file shown; pick a run or a file"},

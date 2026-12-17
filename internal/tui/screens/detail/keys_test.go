@@ -169,3 +169,57 @@ func TestPWithoutAPasswordYetSaysToConnect(t *testing.T) {
 		t.Fatalf("flash = %q", got)
 	}
 }
+
+// swapClipboard swaps the system clipboard for a string the test reads.
+func swapClipboard(t *testing.T) *string {
+	t.Helper()
+	copied := new(string)
+	saved := components.WriteClipboard
+	components.WriteClipboard = func(s string) error { *copied = s; return nil }
+	t.Cleanup(func() { components.WriteClipboard = saved })
+	return copied
+}
+
+// C copies the whole log, not the screen, without its colours, for every
+// service: a VPN too, whose other keys end early.
+func TestCCopiesTheWholeLog(t *testing.T) {
+	for _, typ := range []string{service.TypeRDS, service.TypeTunnel, service.TypeVPN} {
+		copied := swapClipboard(t)
+		lines := append(logLines(60), "\x1b[31mERROR it broke\x1b[0m")
+		m := New(&fakeSvc{typ: typ, cmd: "client", logs: lines}, nil, 120, 30)
+
+		_, cmd := m.Update(testkeys.Text("C"))
+		flash := flashOf(cmd)
+
+		if !strings.HasPrefix(*copied, "log line 1\n") || !strings.HasSuffix(*copied, "\nERROR it broke") || strings.Contains(*copied, "\x1b") {
+			t.Fatalf("%s: C should copy every line, without escape sequences:\n%q", typ, *copied)
+		}
+		if flash != "copied 61 lines" {
+			t.Errorf("%s: flash %q, want it to count the lines", typ, flash)
+		}
+	}
+}
+
+func TestCOnAnEmptyLogCopiesNothing(t *testing.T) {
+	copied := swapClipboard(t)
+	m := New(&fakeSvc{cmd: "redis-cli"}, nil, 120, 30)
+
+	_, cmd := m.Update(testkeys.Text("C"))
+
+	if got := flashOf(cmd); got != "nothing to copy" || *copied != "" {
+		t.Fatalf("flash %q, copied %q: want nothing copied, and said so", got, *copied)
+	}
+}
+
+// A terminal tab on screen hides the log: C copies nothing it cannot see.
+func TestLogKeysLeaveATerminalTabAlone(t *testing.T) {
+	copied := swapClipboard(t)
+	tabs, _ := tabsWith(1)
+	m := New(&fakeSvc{typ: service.TypeRDS, cmd: "psql", logs: logLines(3)}, tabs, 120, 30)
+
+	_, cmd := m.Update(testkeys.Text("C"))
+
+	if got := flashOf(cmd); got != "" || *copied != "" {
+		t.Fatalf("flash %q, copied %q: C should do nothing over a terminal", got, *copied)
+	}
+}

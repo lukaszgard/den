@@ -62,6 +62,7 @@ func shortcutGroups(svc service.Service, tabs bool) []shortcutGroup {
 	connection := shortcutGroup{Title: "Connection", Keys: []shortcut{{Keys: "c", Text: words.connect}, {Keys: "d", Text: words.disconnect}}}
 	view := shortcutGroup{Title: "View", Keys: []shortcut{
 		{Keys: "↑ ↓", Text: "Scroll the logs (pgup, pgdn by page)"},
+		{Keys: "C", Text: "Copy all the logs, without colours"},
 		{Keys: "h ?", Text: "Open or close this help"},
 		{Keys: "esc", Text: "Back to the list"},
 	}}
@@ -83,7 +84,8 @@ func shortcutGroups(svc service.Service, tabs bool) []shortcutGroup {
 		if len(toggles.Keys) > 0 {
 			groups = append(groups, toggles)
 		}
-		// The view of a VPN has no clipboard keys.
+		// A VPN has no command to copy: of the copy keys, it has only the
+		// log's, in View.
 		if typ == service.TypeVPN {
 			return append(groups, view)
 		}

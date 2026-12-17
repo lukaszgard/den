@@ -51,12 +51,16 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 		if !focused {
 			break
 		}
-		if msg.String() == "o" {
+		switch msg.String() {
+		case "o":
 			m.hideOutput = !m.hideOutput
 			m.refresh()
-			break
+		// What is shown, so with o the runs' output stays out of the copy.
+		case "C":
+			return m, m.logView.Copy()
+		default:
+			m.logView.Update(msg)
 		}
-		m.logView.Update(msg)
 	}
 	return m, nil
 }
@@ -80,6 +84,7 @@ func (m Model) View(width, height int, focused bool) string {
 	hint := "  " + components.Hints(
 		components.HelpKey{Key: "↑↓ pgup pgdn", Text: "scroll"},
 		components.HelpKey{Key: "o", Text: output},
+		components.HelpKey{Key: "C", Text: "copy"},
 	)
 
 	borderColor := "#333355"

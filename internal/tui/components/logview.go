@@ -2,9 +2,11 @@ package components
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/lukaszgard/den/internal/process"
+	"github.com/lukaszgard/den/internal/tui/msgs"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
@@ -418,6 +420,24 @@ func (l *LogView) PlainText() string {
 
 // Len is how many lines the log has.
 func (l *LogView) Len() int { return len(l.rows) }
+
+// Copy copies the whole log as shown, without its colours, and flashes how
+// many lines it took, or that there were none: every log view words it alike.
+func (l *LogView) Copy() tea.Cmd {
+	n := l.Len()
+	if n == 0 {
+		return func() tea.Msg { return msgs.StatusFlashMsg{Text: "nothing to copy"} }
+	}
+	return Copy(l.PlainText(), "copied "+LineCount(n))
+}
+
+// LineCount is n lines in words: "1 line", "3 lines".
+func LineCount(n int) string {
+	if n == 1 {
+		return "1 line"
+	}
+	return strconv.Itoa(n) + " lines"
+}
 
 // Resize updates the viewport dimensions. A view following the tail keeps
 // following it: the scroll offset was computed for the old height, so a

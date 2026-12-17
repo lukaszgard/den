@@ -186,6 +186,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 			break
 		}
+		// Before the keys of each type, which end on the VPN's: the log keys
+		// are every service's. They act on the log only while it is on
+		// screen, not under a terminal tab.
+		if handled, cmd := m.logKey(msg); handled {
+			cmds = append(cmds, cmd)
+			break
+		}
 		if m.svc.Info().Type == service.TypeVPN {
 			switch msg.String() {
 			case "r":
@@ -331,6 +338,19 @@ func (m Model) Wheel(up bool) (Model, tea.Cmd) {
 		key = tea.KeyPressMsg{Code: tea.KeyUp}
 	}
 	return m.Update(key)
+}
+
+// logKey handles the keys of the log, C to copy it whole, and reports whether
+// msg was one. A terminal tab on screen hides the log, so they are left to it.
+func (m *Model) logKey(msg tea.KeyPressMsg) (handled bool, cmd tea.Cmd) {
+	if m.terminal() != nil {
+		return false, nil
+	}
+	switch msg.String() {
+	case "C":
+		return true, m.logView.Copy()
+	}
+	return false, nil
 }
 
 // tabKey handles the keys of the terminal tabs, and the answer to a
@@ -641,7 +661,7 @@ func serviceKeys(svc service.Service) []helpKey {
 			keys = append(keys, helpKey{"p", "copy token"})
 		}
 	}
-	return append(keys, helpKey{"esc", "back"})
+	return append(keys, helpKey{"C", "copy logs"}, helpKey{"esc", "back"})
 }
 
 func renderHelp(keys []helpKey) string {
