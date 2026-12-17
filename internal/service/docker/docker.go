@@ -51,6 +51,8 @@ func (s *Service) Logs() []string { return s.sup.Logs() }
 
 func (s *Service) LogSeq() uint64 { return s.sup.LogSeq() }
 
+func (s *Service) ClearLogs() { s.sup.ResetLogs() }
+
 func (s *Service) ConnectCommand() string { return "docker compose ps" }
 
 func (s *Service) Start(ctx context.Context) (<-chan service.StatusUpdate, error) {

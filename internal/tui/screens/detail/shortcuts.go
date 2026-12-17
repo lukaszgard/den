@@ -63,9 +63,14 @@ func shortcutGroups(svc service.Service, tabs bool) []shortcutGroup {
 	view := shortcutGroup{Title: "View", Keys: []shortcut{
 		{Keys: "↑ ↓", Text: "Scroll the logs (pgup, pgdn by page)"},
 		{Keys: "C", Text: "Copy all the logs, without colours"},
-		{Keys: "h ?", Text: "Open or close this help"},
-		{Keys: "esc", Text: "Back to the list"},
 	}}
+	if _, ok := svc.(service.LogClearer); ok {
+		view.Keys = append(view.Keys, shortcut{Keys: "ctrl+l", Text: "Clear the logs: only new lines stay"})
+	}
+	view.Keys = append(view.Keys,
+		shortcut{Keys: "h ?", Text: "Open or close this help"},
+		shortcut{Keys: "esc", Text: "Back to the list"},
+	)
 
 	var groups []shortcutGroup
 	switch typ {

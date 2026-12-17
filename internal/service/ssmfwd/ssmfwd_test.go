@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,5 +121,31 @@ func TestNoTerminalWithoutAnEngineCommand(t *testing.T) {
 	}
 	if _, err := tun.TerminalCommand(); err == nil {
 		t.Fatal("TerminalCommand without an engine command returned no error")
+	}
+}
+
+// ctrl+l in the detail view reaches every tunnelled store through the
+// Tunnel: it empties the log the view reads, and LogSeq moves so the view
+// sees the lines gone.
+func TestClearLogsEmptiesTheLog(t *testing.T) {
+	tun := New(Options{Name: "db"}, &fakeEngine{ports: []int{50111}})
+	fmt.Fprintln(tun.LogWriter(), "first line\nsecond line")
+	seq := tun.LogSeq()
+
+	lc, ok := service.Service(tun).(service.LogClearer)
+	if !ok {
+		t.Fatal("a tunnel cannot clear its log")
+	}
+	lc.ClearLogs()
+
+	if logs := tun.Logs(); len(logs) != 0 {
+		t.Fatalf("logs after ClearLogs: %q", logs)
+	}
+	if tun.LogSeq() == seq {
+		t.Fatal("LogSeq did not move: the view would keep showing the old lines")
+	}
+	fmt.Fprintln(tun.LogWriter(), "after")
+	if logs := tun.Logs(); len(logs) != 1 || !strings.HasSuffix(logs[0], "after") {
+		t.Fatalf("logs after a new line: %q", logs)
 	}
 }

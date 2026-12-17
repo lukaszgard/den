@@ -211,15 +211,76 @@ func TestCOnAnEmptyLogCopiesNothing(t *testing.T) {
 	}
 }
 
-// A terminal tab on screen hides the log: C copies nothing it cannot see.
+// A terminal tab on screen hides the log: C copies nothing it cannot see, and
+// ctrl+l clears none of it.
 func TestLogKeysLeaveATerminalTabAlone(t *testing.T) {
 	copied := swapClipboard(t)
 	tabs, _ := tabsWith(1)
-	m := New(&fakeSvc{typ: service.TypeRDS, cmd: "psql", logs: logLines(3)}, tabs, 120, 30)
+	svc := &fakeSvc{typ: service.TypeRDS, cmd: "psql", logs: logLines(3)}
+	m := New(svc, tabs, 120, 30)
 
-	_, cmd := m.Update(testkeys.Text("C"))
-
+	m, cmd := m.Update(testkeys.Text("C"))
 	if got := flashOf(cmd); got != "" || *copied != "" {
 		t.Fatalf("flash %q, copied %q: C should do nothing over a terminal", got, *copied)
+	}
+	_, cmd = m.Update(testkeys.Press("ctrl+l"))
+	if got := flashOf(cmd); got != "" || svc.clears != 0 || len(svc.logs) != 3 {
+		t.Fatalf("flash %q, %d clears: ctrl+l should do nothing over a terminal", got, svc.clears)
+	}
+}
+
+// ctrl+l empties the service's log, not only the view of it, and the view
+// at once; the next line shows alone.
+func TestCtrlLClearsTheLog(t *testing.T) {
+	for _, typ := range []string{service.TypeRDS, service.TypeTunnel, service.TypeVPN} {
+		svc := &fakeSvc{typ: typ, cmd: "client", logs: logLines(40)}
+		m := New(svc, nil, 120, 30)
+		m, _ = m.Update(testkeys.Press("pgup")) // scrolled up: no longer following
+
+		m, cmd := m.Update(testkeys.Press("ctrl+l"))
+
+		if got := flashOf(cmd); got != "cleared 40 lines" {
+			t.Errorf("%s: flash %q, want it to count the lines", typ, got)
+		}
+		if svc.clears != 1 || strings.Contains(m.View(), "log line") {
+			t.Fatalf("%s: the log should be empty at once (%d clears):\n%s", typ, svc.clears, m.View())
+		}
+		svc.logs = append(svc.logs, logLines(30)...)
+		m, _ = m.Update(msgs.TickMsg{})
+		if view := m.View(); !strings.Contains(view, "log line 30") {
+			t.Fatalf("%s: the log should follow the lines after a clear:\n%s", typ, view)
+		}
+	}
+}
+
+func TestCtrlLOnAnEmptyLogClearsNothing(t *testing.T) {
+	svc := &fakeSvc{cmd: "redis-cli"}
+	m := New(svc, nil, 120, 30)
+
+	_, cmd := m.Update(testkeys.Press("ctrl+l"))
+
+	if got := flashOf(cmd); got != "nothing to clear" || svc.clears != 0 {
+		t.Fatalf("flash %q, %d clears: want nothing cleared, and said so", got, svc.clears)
+	}
+}
+
+// unclearable is a service whose log cannot be emptied: only the methods of
+// service.Service reach through it.
+type unclearable struct{ service.Service }
+
+// A service that cannot clear its log is not offered ctrl+l, and the key does
+// nothing there.
+func TestCtrlLNeedsALogClearer(t *testing.T) {
+	inner := &fakeSvc{typ: service.TypeRDS, cmd: "psql", logs: logLines(3)}
+	svc := unclearable{inner}
+	m := New(svc, nil, 120, 30)
+
+	m, cmd := m.Update(testkeys.Press("ctrl+l"))
+
+	if got := flashOf(cmd); got != "" || inner.clears != 0 || !strings.Contains(m.View(), "log line 3") {
+		t.Fatalf("flash %q, %d clears: ctrl+l should do nothing here", got, inner.clears)
+	}
+	if _, offered := shortcutKeys(svc, false)["ctrl+l"]; offered || strings.Contains(m.View(), "clear logs") {
+		t.Fatal("ctrl+l is offered for a service that cannot clear its log")
 	}
 }

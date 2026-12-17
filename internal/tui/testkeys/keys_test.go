@@ -56,6 +56,7 @@ func TestPressBuildsEveryKeyTheSuiteSends(t *testing.T) {
 		{in: "ctrl+d", code: 'd', mod: ctrl, want: "ctrl+d"},
 		{in: "ctrl+i", code: 'i', mod: ctrl, want: "ctrl+i"},
 		{in: "ctrl+j", code: 'j', mod: ctrl, want: "ctrl+j"},
+		{in: "ctrl+l", code: 'l', mod: ctrl, want: "ctrl+l"},
 		{in: "ctrl+m", code: 'm', mod: ctrl, want: "ctrl+m"},
 		{in: "ctrl+r", code: 'r', mod: ctrl, want: "ctrl+r"},
 		{in: "ctrl+t", code: 't', mod: ctrl, want: "ctrl+t"},

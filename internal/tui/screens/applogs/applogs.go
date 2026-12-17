@@ -58,11 +58,25 @@ func (m Model) Update(msg tea.Msg, focused bool) (Model, tea.Cmd) {
 		// What is shown, so with o the runs' output stays out of the copy.
 		case "C":
 			return m, m.logView.Copy()
+		// The output o hides goes too, so the panel starts over whole, and
+		// the count says so. The file keeps every line.
+		case "ctrl+l":
+			n := m.logger.Clear()
+			if n == 0 {
+				return m, flash("nothing to clear")
+			}
+			m.refresh()
+			m.logView.GotoBottom()
+			return m, flash("cleared " + components.LineCount(n))
 		default:
 			m.logView.Update(msg)
 		}
 	}
 	return m, nil
+}
+
+func flash(text string) tea.Cmd {
+	return func() tea.Msg { return msgs.StatusFlashMsg{Text: text} }
 }
 
 // OutputHidden reports whether o has hidden the runs' output.
@@ -85,6 +99,7 @@ func (m Model) View(width, height int, focused bool) string {
 		components.HelpKey{Key: "↑↓ pgup pgdn", Text: "scroll"},
 		components.HelpKey{Key: "o", Text: output},
 		components.HelpKey{Key: "C", Text: "copy"},
+		components.HelpKey{Key: "ctrl+l", Text: "clear"},
 	)
 
 	borderColor := "#333355"

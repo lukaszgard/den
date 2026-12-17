@@ -26,6 +26,10 @@ type fakeSvc struct {
 	cmd   string
 	state service.RuntimeState
 	logs  []string
+	// clears counts ClearLogs. It moves LogSeq as a ring buffer's Reset does,
+	// by more than any length could, so no length after a clear meets the one
+	// before it.
+	clears uint64
 }
 
 func (f *fakeSvc) Info() service.ServiceInfo {
@@ -41,7 +45,8 @@ func (f *fakeSvc) RefreshToken(context.Context) error                         { 
 func (f *fakeSvc) ConnectCommand() string                                     { return f.cmd }
 func (f *fakeSvc) State() service.RuntimeState                                { return f.state }
 func (f *fakeSvc) Logs() []string                                             { return f.logs }
-func (f *fakeSvc) LogSeq() uint64                                             { return uint64(len(f.logs)) }
+func (f *fakeSvc) LogSeq() uint64                                             { return uint64(len(f.logs)) + f.clears<<32 }
+func (f *fakeSvc) ClearLogs()                                                 { f.logs = nil; f.clears++ }
 
 func logLines(n int) []string {
 	lines := make([]string, n)

@@ -207,6 +207,8 @@ func (s *Service) Logs() []string { return s.sup.Logs() }
 
 func (s *Service) LogSeq() uint64 { return s.sup.LogSeq() }
 
+func (s *Service) ClearLogs() { s.sup.ResetLogs() }
+
 func (s *Service) ConnectCommand() string {
 	return "ifconfig ppp0"
 }

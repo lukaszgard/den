@@ -238,6 +238,19 @@ func (l *Logger) Lines(withOutput bool) []string {
 	return out
 }
 
+// Clear empties the panel's lines, den's own and the runs' output, and returns
+// how many it dropped. The file keeps them: it is the record, and clearing is
+// only for a clean panel to read or copy what happens next. seq moves, so the
+// panel, which redraws when Version changes, sees the lines gone.
+func (l *Logger) Clear() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := len(l.own) + len(l.output)
+	l.own, l.output = nil, nil
+	l.seq++
+	return n
+}
+
 // Version changes whenever a line is kept, also once the buffers are full
 // and their length no longer does.
 func (l *Logger) Version() uint64 {

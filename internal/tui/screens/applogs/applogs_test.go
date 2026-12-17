@@ -1,6 +1,7 @@
 package applogs
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +135,45 @@ func TestCOnAnEmptyPanelCopiesNothing(t *testing.T) {
 
 	if got := flashOf(cmd); got != "nothing to copy" || *copied != "" {
 		t.Fatalf("flash %q, copied %q: want nothing copied, and said so", got, *copied)
+	}
+}
+
+// ctrl+l empties the panel, the run output o hides with it, counts what went
+// and follows what comes next.
+func TestCtrlLClearsThePanel(t *testing.T) {
+	logger := applog.New()
+	for range 50 {
+		logger.Info("old line")
+	}
+	logger.Output("backup", "a run's line")
+	m := New(logger, 80, 20)
+	view := func() string { return ansi.Strip(m.View(80, 20, true)) }
+	m, _ = m.Update(testkeys.Press("o"), true)
+	m, _ = m.Update(testkeys.Press("pgup"), true) // scrolled up: no longer following
+
+	if _, cmd := m.Update(testkeys.Press("ctrl+l"), false); cmd != nil || len(logger.Lines(true)) != 51 {
+		t.Fatal("an unfocused panel took ctrl+l")
+	}
+	m, cmd := m.Update(testkeys.Press("ctrl+l"), true)
+	if got := flashOf(cmd); got != "cleared 51 lines" {
+		t.Fatalf("flash %q, want every line that went counted, the hidden ones too", got)
+	}
+	if v := view(); strings.Contains(v, "old line") || len(logger.Lines(true)) != 0 {
+		t.Fatalf("the panel should be empty at once:\n%s", v)
+	}
+	m, _ = m.Update(testkeys.Press("o"), true)
+	if v := view(); strings.Contains(v, "a run's line") {
+		t.Fatalf("the hidden run output should be gone too:\n%s", v)
+	}
+
+	for i := range 30 {
+		logger.Info("new line " + strconv.Itoa(i+1))
+	}
+	m, _ = m.Update(msgs.TickMsg{Time: time.Now()}, true)
+	if v := view(); !strings.Contains(v, "new line 30") || strings.Contains(v, "old line") {
+		t.Fatalf("the panel should follow the lines after a clear:\n%s", v)
+	}
+	if _, cmd := New(applog.New(), 80, 20).Update(testkeys.Press("ctrl+l"), true); flashOf(cmd) != "nothing to clear" {
+		t.Errorf("an empty panel: flash %q, want nothing to clear", flashOf(cmd))
 	}
 }
