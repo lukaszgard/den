@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.2.0
+	charm.land/bubbletea/v2 v2.3.0
 	charm.land/cvt v1.0.0
 	charm.land/glamour/v2 v2.1.0
 	charm.land/huh/v2 v2.0.3
@@ -17,25 +17,25 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.30
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
-	github.com/aws/aws-sdk-go-v2/service/elasticache v1.66.4
-	github.com/aws/aws-sdk-go-v2/service/memorydb v1.43.4
-	github.com/aws/aws-sdk-go-v2/service/opensearch v1.89.2
-	github.com/aws/aws-sdk-go-v2/service/rds v1.136.1
-	github.com/aws/aws-sdk-go-v2/service/redshift v1.73.2
-	github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.48.1
-	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.4
-	github.com/aws/aws-sdk-go-v2/service/ssm v1.84.4
+	github.com/aws/aws-sdk-go-v2/service/elasticache v1.67.1
+	github.com/aws/aws-sdk-go-v2/service/memorydb v1.44.0
+	github.com/aws/aws-sdk-go-v2/service/opensearch v1.91.0
+	github.com/aws/aws-sdk-go-v2/service/rds v1.137.1
+	github.com/aws/aws-sdk-go-v2/service/redshift v1.74.1
+	github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.49.1
+	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.1
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.85.1
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0
-	github.com/aws/smithy-go v1.29.0
+	github.com/aws/smithy-go v1.30.0
 	github.com/charmbracelet/colorprofile v0.4.3
-	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/xpty v0.1.4
 	github.com/invopop/jsonschema v0.14.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
-	golang.org/x/term v0.48.0
+	golang.org/x/term v0.49.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -55,7 +55,7 @@ require (
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/buger/jsonparser v1.1.2 // indirect
 	github.com/catppuccin/go v0.2.0 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4 // indirect
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 // indirect
 	github.com/charmbracelet/x/conpty v0.2.0 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
 	github.com/charmbracelet/x/exp/slice v0.0.0-20250327172914-2fdc97757edf // indirect
